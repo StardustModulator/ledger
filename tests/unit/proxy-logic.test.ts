@@ -86,6 +86,20 @@ describe("stealth mode", () => {
     expect(kind({ pathname: "/settings", hasPreauth: true })).toBe("not_found");
   });
 
+  test("installable-app files need the pre-auth cookie or a session", () => {
+    for (const pathname of [
+      "/manifest.webmanifest",
+      "/sw.js",
+      "/offline.html",
+      "/offline.js",
+      "/icons/icon-192.png",
+    ]) {
+      expect(kind({ pathname })).toBe("not_found");
+      expect(kind({ pathname, hasPreauth: true })).toBe("pass");
+      expect(kind({ pathname, hasSession: true })).toBe("pass");
+    }
+  });
+
   test("a session opens the app, but never the internal unlock route", () => {
     expect(kind({ pathname: "/", hasSession: true })).toBe("pass");
     expect(kind({ pathname: "/settings/security", hasSession: true })).toBe("pass");

@@ -32,6 +32,19 @@ const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const NOT_FOUND: Decision = { kind: "not_found" };
 const PASS: Decision = { kind: "pass" };
 
+/** Installable-app files. They carry no data, but still need a pre-auth or session cookie. */
+export const PWA_FILES: ReadonlySet<string> = new Set([
+  "/manifest.webmanifest",
+  "/sw.js",
+  "/offline.html",
+  "/offline.css",
+  "/offline.js",
+]);
+
+/** CSP for the static offline page (no nonce available: it is served from the service-worker cache). */
+export const STATIC_PAGE_CSP =
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
 /** Internal route the unlock path is rewritten to; never reachable directly. */
 export const UNLOCK_INTERNAL_PATH = "/unlock";
 
@@ -59,8 +72,14 @@ export function decide(req: GateRequest, cfg: GateConfig): Decision {
     return NOT_FOUND;
   }
 
-  // Sign-in API and the static assets the unlock screen needs: pre-auth or session.
-  if (path.startsWith("/api/auth/") || path.startsWith("/_next/") || path.startsWith("/__nextjs")) {
+  // Sign-in API, static assets and the PWA shell the unlock screen needs: pre-auth or session.
+  if (
+    path.startsWith("/api/auth/") ||
+    path.startsWith("/_next/") ||
+    path.startsWith("/__nextjs") ||
+    path.startsWith("/icons/") ||
+    PWA_FILES.has(path)
+  ) {
     return req.hasSession || req.hasPreauth ? PASS : NOT_FOUND;
   }
 

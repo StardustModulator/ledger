@@ -1,4 +1,4 @@
-import { ChevronRight, Shapes, ShieldCheck, type LucideIcon } from "lucide-react";
+import { BellRing, ChevronRight, Shapes, ShieldCheck, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { PageHeader } from "@/components/app/page-header";
 import { Card } from "@/components/ui/card";
@@ -10,6 +10,12 @@ const SECTIONS: { href: string; label: string; description: string; icon: Lucide
     label: "Categories",
     description: "Groups and categories for spending and income",
     icon: Shapes,
+  },
+  {
+    href: "/settings/reminders",
+    label: "Daily reminder",
+    description: "An optional nudge to close the day",
+    icon: BellRing,
   },
   {
     href: "/settings/security",

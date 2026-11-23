@@ -3,7 +3,9 @@
 import { createContext, useContext } from "react";
 
 export type LedgerData = {
-  accounts: { id: string; name: string; currency: string; type: string }[];
+  accounts: { id: string; name: string; currency: string; type: string; aliases: string[] }[];
+  /** Most likely payees right now (by time of day), for one-tap chips. */
+  suggestions: { payee: string; categoryId: string | null; accountId: string }[];
   groups: {
     id: string;
     name: string;

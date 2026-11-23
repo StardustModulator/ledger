@@ -24,6 +24,12 @@ export function SearchBar() {
   const params = useSearchParams();
   const current = params.get("q") ?? "";
   const [value, setValue] = useState(current);
+  // When the URL changes from outside (back button, a link), follow it — unless the user is mid-typing.
+  const [seen, setSeen] = useState(current);
+  if (seen !== current) {
+    setSeen(current);
+    if (value === seen) setValue(current);
+  }
   const [pending, startTransition] = useTransition();
   const input = useRef<HTMLInputElement>(null);
 

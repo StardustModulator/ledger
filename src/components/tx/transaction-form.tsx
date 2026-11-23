@@ -35,7 +35,15 @@ export function TransactionForm({
   onDone,
 }: {
   initial?: TxView;
-  defaults?: { accountId?: string; kind?: Kind };
+  defaults?: {
+    accountId?: string;
+    kind?: Kind;
+    amount?: string;
+    payee?: string;
+    categoryId?: string;
+    date?: string;
+    notes?: string;
+  };
   onDone?: () => void;
 }) {
   const { accounts, payees, tags: knownTags, today } = useLedgerData();
@@ -96,11 +104,13 @@ export function TransactionForm({
       ? toDecimalString(abs(inSide.amount), inSide.currency)
       : "",
   );
-  const [date, setDate] = useState(initial?.date ?? today);
-  const [payee, setPayee] = useState(initial?.payee ?? "");
-  const [categoryId, setCategoryId] = useState(initial?.splits[0]?.categoryId ?? "");
+  const [date, setDate] = useState(initial?.date ?? defaults?.date ?? today);
+  const [payee, setPayee] = useState(initial?.payee ?? defaults?.payee ?? "");
+  const [categoryId, setCategoryId] = useState(
+    initial?.splits[0]?.categoryId ?? defaults?.categoryId ?? "",
+  );
   const [categoryTouched, setCategoryTouched] = useState(editing);
-  const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [notes, setNotes] = useState(initial?.notes ?? defaults?.notes ?? "");
   const [tags, setTags] = useState(initial?.tags.join(", ") ?? "");
   const [status, setStatus] = useState(initial?.status ?? "cleared");
   const [splits, setSplits] = useState<SplitRow[]>(

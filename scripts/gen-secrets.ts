@@ -5,6 +5,7 @@
  *   pnpm secrets --production <host>   → production values for that host (never commit or paste in chat)
  */
 import { randomBytes, randomInt } from "node:crypto";
+import { generateVAPIDKeys } from "web-push";
 
 const b64 = (n = 32) => randomBytes(n).toString("base64");
 const alnum = (n: number) => {
@@ -20,6 +21,8 @@ if (prodIndex > -1 && !host) {
 }
 const rpId = host ? host.split(".").slice(-2).join(".") : "localhost";
 
+const vapid = generateVAPIDKeys();
+
 const lines = [
   host
     ? "# Production values — paste into Vercel as Sensitive, Production-only variables."
@@ -33,5 +36,7 @@ const lines = [
   `WEBAUTHN_RP_ID=${rpId}`,
   `WEBAUTHN_ORIGIN=${host ? `https://${host}` : "http://localhost:3000"}`,
   `CRON_SECRET=${b64()}`,
+  `VAPID_PUBLIC_KEY=${vapid.publicKey}`,
+  `VAPID_PRIVATE_KEY=${vapid.privateKey}`,
 ];
 console.log(lines.join("\n"));

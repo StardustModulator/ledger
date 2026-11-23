@@ -90,3 +90,34 @@ That is instant at personal-ledger scale and keeps notes encrypted at rest.
 
 Before an edit, the affected rows are copied to `undo_snapshot`; the Undo toast restores them (create
 and delete are undone by toggling the soft-delete flag). Snapshots are single-use and pruned after a day.
+
+## D13 — The service worker never caches pages or data
+
+Only hashed build assets, icons and a tiny offline page are cached. Authenticated HTML and data are
+always fetched from the network, so no financial data sits unencrypted in the browser cache of a lost
+phone. The price: the app needs a connection to browse; offline you can only capture new entries.
+
+## D14 — Offline quick-adds wait in localStorage and are idempotent
+
+An entry made offline is stored on the device (in-app: the full form; on the offline page: the typed
+text, parsed when syncing) and sent when the connection returns. Each carries a client id saved as
+`import_hash = qa:<id>`, so a retried send can never create a duplicate. The queue holds a handful of
+unsynced entries in plain text on the device until synced — an accepted trade-off for offline capture.
+
+## D15 — Manual exchange rates name their target currency
+
+`transaction.fx_rate` comes with `fx_quote`: "1 unit of the account currency = rate × fx_quote". The
+override is used only when showing amounts in that currency, so switching the base currency never
+makes an old manual rate silently wrong.
+
+## D16 — PWA files sit behind the pre-auth cookie
+
+The manifest contains the secret start URL, so `/manifest.webmanifest`, `/sw.js`, the offline page and
+icons are only served to a browser holding the pre-auth or session cookie (the manifest link uses
+`crossorigin="use-credentials"`). Everyone else gets the same 404 as for any other path.
+
+## D17 — Daily jobs: scheduler plus lazy fallback
+
+`/api/jobs/run` (hourly from GitHub Actions) does the idempotent daily work and records a heartbeat in
+`job_run`. If no heartbeat exists in the last 20 hours, opening the app runs the same jobs after the
+response is sent (`after()`), so nothing depends on the scheduler being on time.

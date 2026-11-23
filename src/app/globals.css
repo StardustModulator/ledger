@@ -120,3 +120,13 @@
     opacity: 0;
   }
 }
+@keyframes confetti {
+  from {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.4) rotate(220deg);
+    opacity: 0;
+  }
+}

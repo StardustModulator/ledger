@@ -159,6 +159,12 @@ export async function createTransaction(input: TxInput, outer?: DbOrTx): Promise
   return outer ? run(outer) : (await getDb()).transaction(run);
 }
 
+export async function findByImportHash(importHash: string): Promise<string | null> {
+  const db = await getDb();
+  const [row] = await db.select({ id: t.id }).from(t).where(eq(t.importHash, importHash)).limit(1);
+  return row?.id ?? null;
+}
+
 // ── Undo snapshots ──────────────────────────────────────────────────────────
 
 type RowSnapshot = {

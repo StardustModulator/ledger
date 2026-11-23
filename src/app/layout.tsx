@@ -10,6 +10,9 @@ export const metadata: Metadata = {
   description: "Private ledger",
   robots: { index: false, follow: false, nocache: true, noarchive: true },
   referrer: "no-referrer",
+  appleWebApp: { capable: true, title: "Ledger", statusBarStyle: "black-translucent" },
+  icons: { apple: "/icons/apple-touch-icon.png", icon: "/icons/icon-192.png" },
+  formatDetection: { telephone: false, email: false, address: false },
 };
 
 export const viewport: Viewport = {
@@ -28,6 +31,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const privacy = jar.get("privacy")?.value === "on" ? "on" : "off";
   return (
     <html lang="en" data-theme={theme} data-privacy={privacy} className={inter.variable}>
+      <head>
+        {/* use-credentials: the manifest is only served with the pre-auth or session cookie. */}
+        <link rel="manifest" href="/manifest.webmanifest" crossOrigin="use-credentials" />
+      </head>
       <body>{children}</body>
     </html>
   );

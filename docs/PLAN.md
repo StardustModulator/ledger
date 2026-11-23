@@ -44,8 +44,8 @@ Everything here needs your accounts; the step-by-step guide is [DEPLOY.md](./DEP
 
 ## M4 — Daily check-in, quick-add & PWA
 
-- [ ] Today screen, quick-add sheet + keypad, natural-language parser, suggestions, streaks
-- [ ] PWA manifest, icons, service worker, offline queue, optional web-push reminder
+- [x] Today screen, quick-add sheet + keypad, natural-language parser, suggestions, streaks
+- [x] PWA manifest, icons, service worker, offline queue, optional web-push reminder
 
 ## M5 — Budgets, recurring, rules, goals
 

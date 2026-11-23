@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { cookieNames, cookieOptions, PREAUTH_TTL_MS, SIGN_PURPOSE } from "@/server/auth/cookies";
 import { safeEqual, signExpiring, unsign, unsignExpiring } from "@/server/crypto";
 import { BASE_SECURITY_HEADERS, notFoundResponse } from "@/server/not-found-response";
-import { buildCsp, decide, UNLOCK_INTERNAL_PATH } from "@/server/proxy-logic";
+import { buildCsp, decide, STATIC_PAGE_CSP, UNLOCK_INTERNAL_PATH } from "@/server/proxy-logic";
 
 /**
  * Layer 4 ("stealth"): runs before every request. Unknown host, no session, wrong origin →
@@ -38,7 +38,10 @@ export function proxy(request: NextRequest) {
   if (decision.kind === "not_found") return notFoundResponse();
 
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
-  const csp = buildCsp(nonce, { dev: process.env.NODE_ENV === "development", secure });
+  const csp =
+    request.nextUrl.pathname === "/offline.html"
+      ? STATIC_PAGE_CSP
+      : buildCsp(nonce, { dev: process.env.NODE_ENV === "development", secure });
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", csp);
@@ -61,7 +64,11 @@ export function proxy(request: NextRequest) {
   for (const [name, value] of Object.entries(BASE_SECURITY_HEADERS)) {
     response.headers.set(name, value);
   }
-  if (!request.nextUrl.pathname.startsWith("/_next/static/")) {
+  const path = request.nextUrl.pathname;
+  if (path === "/sw.js") {
+    response.headers.set("Cache-Control", "no-cache");
+    response.headers.set("Service-Worker-Allowed", "/");
+  } else if (!path.startsWith("/_next/static/") && !path.startsWith("/icons/")) {
     response.headers.set("Cache-Control", "no-store");
   }
   return response;

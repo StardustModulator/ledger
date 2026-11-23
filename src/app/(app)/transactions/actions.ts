@@ -2,10 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { todayIn } from "@/lib/dates";
 import { parseAmount } from "@/lib/money";
 import { guard, UserError } from "@/server/action";
 import { requireSessionForAction } from "@/server/auth/session";
 import { getAccount } from "@/server/data/accounts";
+import { completeCheckin } from "@/server/data/checkin";
 import { reconcile } from "@/server/data/reconcile";
 import {
   bulkCategorize,
@@ -13,6 +15,7 @@ import {
   createTransaction,
   createTransfer,
   deleteTransactions,
+  findByImportHash,
   snapshotCreated,
   undo,
   updateTransaction,
@@ -26,6 +29,11 @@ const ids = z.array(z.string().min(1)).min(1).max(500);
 
 const txForm = z.object({
   id: z.string().optional(),
+  /** Set by the offline queue so a retried save can never create a duplicate. */
+  clientId: z
+    .string()
+    .regex(/^[A-Za-z0-9-]{8,64}$/)
+    .optional(),
   kind: z.enum(["expense", "income"]),
   accountId: z.string().min(1, "Choose an account"),
   date: z.string(),
@@ -103,14 +111,28 @@ export async function saveTransaction(form: TxForm) {
       splits: splits.length > 1 ? splits : undefined,
     };
     if (f.id) {
-      const undoId = await updateTransaction(f.id, input);
+      const undoId: string | undefined = await updateTransaction(f.id, input);
       refresh();
       return { id: f.id, undoId };
     }
+    if (f.clientId) {
+      const existing = await findByImportHash(`qa:${f.clientId}`);
+      if (existing) return { id: existing, undoId: undefined as string | undefined };
+      input.importHash = `qa:${f.clientId}`;
+    }
     const id = await createTransaction(input);
-    const undoId = await snapshotCreated([id]);
+    const undoId: string | undefined = await snapshotCreated([id]);
     refresh();
     return { id, undoId };
+  });
+}
+
+export async function checkinAction() {
+  return guard(async () => {
+    const { user } = await requireSessionForAction();
+    const result = await completeCheckin(todayIn(user.timezone));
+    refresh();
+    return result;
   });
 }
 

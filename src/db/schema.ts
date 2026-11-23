@@ -45,6 +45,8 @@ export const user = pgTable("user", {
     .notNull()
     .default("zero_based"),
   idleTimeoutMinutes: integer("idle_timeout_minutes").notNull().default(30),
+  /** Local time ("HH:MM") for the optional daily reminder; null = off. */
+  reminderTime: text("reminder_time"),
   /** Set once; setup is permanently locked afterwards. */
   setupCompletedAt: ts("setup_completed_at"),
   /** Break-glass: hash of a setup token issued by `pnpm admin:reset-auth`. */
@@ -245,8 +247,12 @@ export const transaction = pgTable(
     /** Original foreign amount (e.g. a USD swipe on an INR card), unsigned minor units. */
     origAmount: money("orig_amount"),
     origCurrency: char("orig_currency", { length: 3 }),
-    /** Manual rate to the base currency for this transaction (overrides the daily rate). */
+    /**
+     * Manual exchange rate for this transaction: units of `fx_quote` per 1 unit of the account
+     * currency. Used instead of the daily rate whenever amounts are shown in `fx_quote`.
+     */
     fxRate: numeric("fx_rate", { precision: 20, scale: 10 }),
+    fxQuote: char("fx_quote", { length: 3 }),
     importBatchId: text("import_batch_id"),
     importHash: text("import_hash"),
     recurringId: text("recurring_id"),
@@ -338,3 +344,36 @@ export const jobRun = pgTable(
   },
   (t) => [index("job_run_job_idx").on(t.job, t.startedAt)],
 );
+
+// ── Exchange rates, check-ins, push ─────────────────────────────────────────
+
+/** Daily reference rates: units of `quote` per 1 `base`. Frankfurter (ECB) or entered by hand. */
+export const fxRate = pgTable(
+  "fx_rate",
+  {
+    date: day("date").notNull(),
+    base: char("base", { length: 3 }).notNull(),
+    quote: char("quote", { length: 3 }).notNull(),
+    rate: numeric("rate", { precision: 20, scale: 10 }).notNull(),
+    source: text("source", { enum: ["frankfurter", "manual"] })
+      .notNull()
+      .default("frankfurter"),
+  },
+  (t) => [primaryKey({ columns: [t.date, t.base, t.quote] })],
+);
+
+/** One row per day the daily check-in was completed. */
+export const checkin = pgTable("checkin", {
+  date: day("date").primaryKey(),
+  completedAt: ts("completed_at").notNull().defaultNow(),
+  streak: integer("streak").notNull(),
+});
+
+export const pushSubscription = pgTable("push_subscription", {
+  id: id(),
+  endpoint: text("endpoint").notNull().unique(),
+  keys: jsonb("keys").$type<{ p256dh: string; auth: string }>().notNull(),
+  deviceName: text("device_name").notNull().default(""),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  lastSentOn: day("last_sent_on"),
+});

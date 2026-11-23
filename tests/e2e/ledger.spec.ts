@@ -57,6 +57,15 @@ async function addAccount(name: string, bank: string, opening: string) {
   await expect(page.getByRole("heading", { name })).toBeVisible();
 }
 
+/** Opens the + sheet and switches from the keypad to the full form. */
+async function openFullForm() {
+  await page.keyboard.press("Escape");
+  await page.locator("body").press("n");
+  const sheet = page.getByRole("dialog", { name: "Add transaction" });
+  await sheet.getByRole("button", { name: "More options" }).click();
+  return sheet;
+}
+
 test("add an Indian and a US account; currency follows the bank", async () => {
   await addAccount("HDFC Savings", "HDFC Bank", "10,00,000");
   await expect(page.getByText("₹10,00,000.00")).toBeVisible();
@@ -70,8 +79,7 @@ test("add an Indian and a US account; currency follows the bank", async () => {
 
 test("add an expense from the + sheet; the balance updates", async () => {
   await page.goto("/accounts");
-  await page.keyboard.press("n");
-  const sheet = page.getByRole("dialog", { name: "Add transaction" });
+  const sheet = await openFullForm();
   await sheet.getByLabel(/^Amount/).fill("60.12");
   await sheet.getByLabel("Account").selectOption({ label: "Chase Checking · USD" });
   await sheet.getByLabel("Payee").fill("Safeway");
@@ -88,8 +96,7 @@ test("add an expense from the + sheet; the balance updates", async () => {
 
 test("the payee's category is remembered for the next entry", async () => {
   await page.goto("/transactions");
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  const sheet = page.getByRole("dialog", { name: "Add transaction" });
+  const sheet = await openFullForm();
   await sheet.getByLabel(/^Amount/).fill("12");
   await sheet.getByLabel("Payee").fill("safeway");
   await expect(sheet.getByLabel("Category")).toHaveValue(/.+/);
@@ -99,8 +106,7 @@ test("the payee's category is remembered for the next entry", async () => {
 
 test("split one payment across categories; a mismatch is refused", async () => {
   await page.goto("/transactions");
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  const sheet = page.getByRole("dialog", { name: "Add transaction" });
+  const sheet = await openFullForm();
   await sheet.getByLabel(/^Amount/).fill("53.00");
   await sheet.getByLabel("Account").selectOption({ label: "Chase Checking · USD" });
   await sheet.getByLabel("Payee").fill("Target");
@@ -121,8 +127,7 @@ test("split one payment across categories; a mismatch is refused", async () => {
 
 test("a cross-currency transfer moves money without counting as spending", async () => {
   await page.goto("/transactions");
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  const sheet = page.getByRole("dialog", { name: "Add transaction" });
+  const sheet = await openFullForm();
   await sheet.getByText("Transfer", { exact: true }).click();
   await sheet.getByLabel("From").selectOption({ label: "HDFC Savings · INR" });
   await sheet.getByLabel("To", { exact: true }).selectOption({ label: "Chase Checking · USD" });
@@ -203,4 +208,99 @@ test("categories can be added and archived", async () => {
   await expect(page.getByText("Tiffin service")).toBeVisible();
   await page.getByRole("button", { name: "Archive Tiffin service" }).click();
   await expect(page.getByRole("button", { name: "Restore Tiffin service" })).toBeVisible();
+});
+
+test.describe("daily check-in", () => {
+  test("the whole check-in takes well under 60 seconds: keypad entry, typed entry, close the day", async () => {
+    const started = Date.now();
+    await page.goto("/");
+    await expect(page.getByText("Spent this month")).toBeVisible();
+
+    // 1. Keypad: 4 . 5 0 → suggestion chip → save
+    await page.getByRole("button", { name: "Add transaction" }).click();
+    const sheet = page.getByRole("dialog", { name: "Add transaction" });
+    for (const key of ["4", "Decimal point", "5", "0"]) {
+      await sheet
+        .getByRole("group", { name: "Keypad" })
+        .getByRole("button", { name: key, exact: true })
+        .click();
+    }
+    await expect(sheet.getByRole("status", { name: "Amount" })).toContainText("4.50");
+    await sheet.getByLabel("Account").selectOption({ label: "Chase Checking · USD" });
+    await sheet.getByRole("button", { name: "Safeway", exact: true }).click();
+    await sheet.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("link", { name: /Safeway.*−\$4\.50/ })).toBeVisible();
+
+    // 2. Natural text: "chai 40" → ₹40 in the INR account, Coffee & snacks
+    await page.getByRole("button", { name: "Add transaction" }).click();
+    await sheet.getByLabel("Quick entry").fill("chai 40");
+    await expect(sheet.getByText("₹40.00")).toBeVisible();
+    await expect(sheet.getByText(/Coffee & snacks · HDFC Savings/)).toBeVisible();
+    await sheet.getByLabel("Quick entry").press("Enter");
+    await expect(page.getByRole("link", { name: /Chai.*−₹40\.00/ })).toBeVisible();
+
+    // 3. Nothing else today → streak
+    await page.getByRole("button", { name: "Nothing else today" }).click();
+    await expect(page.getByText(/Day closed · 1-day streak/)).toBeVisible();
+    await expect(page.getByText("day streak", { exact: true })).toBeAttached();
+
+    expect(Date.now() - started).toBeLessThan(60_000);
+  });
+
+  test("typed entries understand accounts and reject nonsense", async () => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Add transaction" }).click();
+    const sheet = page.getByRole("dialog", { name: "Add transaction" });
+    await sheet.getByLabel("Quick entry").fill("uber 14.5 chase");
+    await expect(sheet.getByText("$14.50")).toBeVisible();
+    await expect(sheet.getByText(/Rideshare · Chase Checking/)).toBeVisible();
+    await sheet.getByLabel("Quick entry").fill("just words");
+    await sheet.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(sheet.getByRole("alert")).toContainText("Add an amount");
+    await page.keyboard.press("Escape");
+  });
+
+  test("offline: an entry is kept on the device and synced when the connection returns", async () => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Add transaction" }).click();
+    const sheet = page.getByRole("dialog", { name: "Add transaction" });
+    await page.context().setOffline(true);
+    await sheet.getByLabel("Quick entry").fill("samosa 25");
+    await sheet.getByLabel("Quick entry").press("Enter");
+    await expect(page.getByText(/1 entry waiting to sync/)).toBeVisible();
+    await page.context().setOffline(false);
+    await expect(page.getByRole("link", { name: /Samosa.*−₹25\.00/ })).toBeVisible();
+    await expect(page.getByText(/waiting to sync/)).toHaveCount(0);
+  });
+
+  test("installable: manifest, icons and service worker are served to a signed-in browser only", async ({
+    request,
+  }) => {
+    const manifest = await page.request.get("/manifest.webmanifest");
+    expect(manifest.ok()).toBe(true);
+    const body = await manifest.json();
+    expect(body).toMatchObject({
+      name: "Ledger",
+      display: "standalone",
+      start_url: `/${E2E_UNLOCK_PATH}`,
+    });
+    expect((await page.request.get("/icons/icon-512.png")).headers()["content-type"]).toBe(
+      "image/png",
+    );
+    const sw = await page.request.get("/sw.js");
+    expect(sw.ok()).toBe(true);
+    expect(await sw.text()).toContain("NEVER cached");
+    const offline = await page.request.get("/offline.html");
+    expect(offline.headers()["content-security-policy"]).toContain("script-src 'self'");
+
+    // A stranger gets nothing — not even the manifest that names the start URL.
+    for (const path of [
+      "/manifest.webmanifest",
+      "/sw.js",
+      "/offline.html",
+      "/icons/icon-192.png",
+    ]) {
+      expect((await request.get(path)).status()).toBe(404);
+    }
+  });
 });
