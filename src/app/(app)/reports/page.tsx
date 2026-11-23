@@ -24,6 +24,7 @@ import {
   type PeriodKind,
 } from "@/lib/reports";
 import { requireSession } from "@/server/auth/session";
+import { getF1Profile } from "@/server/data/f1/documents";
 import {
   loadBudgetsFor,
   loadNetWorthTrend,
@@ -468,7 +469,8 @@ export default async function ReportsPage({
   }
 
   async function RunwayTab() {
-    const { funds, monthly, result } = await loadRunway(today, currency, null);
+    const graduation = (await getF1Profile()).programEnd;
+    const { funds, monthly, result } = await loadRunway(today, currency, graduation);
     return (
       <Section
         title="Burn rate & runway"
@@ -501,6 +503,18 @@ export default async function ReportsPage({
                     <Money minor={funds} currency={currency} />
                   </dd>
                 </div>
+                {graduation && result.monthsVsGraduation !== null && (
+                  <div>
+                    <dt className="text-muted">Graduation ({formatDate(graduation, "month")})</dt>
+                    <dd
+                      className={`font-medium ${result.monthsVsGraduation < 0 ? "text-warning" : "text-positive"}`}
+                    >
+                      {result.monthsVsGraduation < 0
+                        ? `${-result.monthsVsGraduation} months short`
+                        : `${result.monthsVsGraduation} months to spare`}
+                    </dd>
+                  </div>
+                )}
                 <div>
                   <dt className="text-muted">Months left</dt>
                   <dd className="num font-medium">{result.monthsLeft}</dd>
