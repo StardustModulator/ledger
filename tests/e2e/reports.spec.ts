@@ -89,6 +89,7 @@ test("period and currency selectors", async () => {
   await page.getByRole("link", { name: "Previous period" }).click();
   await expect(page.getByText("No spending in this period.")).toBeVisible();
   await page.getByRole("link", { name: "Next period" }).click();
+  await expect(page.getByRole("img", { name: /Spending by category, total \$/ })).toBeVisible();
   await page
     .getByRole("navigation", { name: "Currency" })
     .getByRole("link", { name: "INR" })
