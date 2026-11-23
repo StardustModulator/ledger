@@ -1,6 +1,7 @@
 import "server-only";
 import { count } from "drizzle-orm";
 import { getDb, schema } from "@/db";
+import { seedRulesConfig } from "./f1/rules";
 
 type CategorySeed = string | { name: string; taxTag?: string; transferLike?: boolean };
 
@@ -93,7 +94,10 @@ export const DEFAULT_INSTITUTIONS: { name: string; country: "IN" | "US" }[] = [
   ].map((name) => ({ name, country: "US" as const })),
 ];
 
-/** Inserts default institutions and categories if (and only if) none exist yet. Idempotent. */
+/**
+ * Inserts default institutions and categories if (and only if) none exist yet, plus any F-1
+ * rule that isn't stored yet. Idempotent.
+ */
 export async function seedDefaults() {
   const db = await getDb();
   await db.transaction(async (tx) => {
@@ -117,5 +121,6 @@ export async function seedDefaults() {
     }
     const [institutions] = await tx.select({ n: count() }).from(schema.institution);
     if (institutions.n === 0) await tx.insert(schema.institution).values(DEFAULT_INSTITUTIONS);
+    await seedRulesConfig(tx);
   });
 }

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { StyleNonce } from "@/components/app/style-nonce";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
@@ -35,7 +36,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* use-credentials: the manifest is only served with the pre-auth or session cookie. */}
         <link rel="manifest" href="/manifest.webmanifest" crossOrigin="use-credentials" />
       </head>
-      <body>{children}</body>
+      <body>
+        <StyleNonce nonce={(await headers()).get("x-nonce") ?? ""} />
+        {children}
+      </body>
     </html>
   );
 }

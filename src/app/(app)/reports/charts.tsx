@@ -374,6 +374,11 @@ export function HeatCalendar({
               role="img"
               aria-label={`Daily spending, ${m.label}`}
             >
+              {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
+                <span key={`head-${i}`} className="text-muted text-center text-[10px]">
+                  {d}
+                </span>
+              ))}
               {Array.from({ length: m.offset }, (_, i) => (
                 <span key={`pad-${i}`} className="size-5" />
               ))}
@@ -381,14 +386,9 @@ export function HeatCalendar({
                 <span
                   key={d.day}
                   title={d.title}
-                  className="num grid size-5 place-items-center rounded text-[9px]"
-                  style={{
-                    background: HEAT[d.level],
-                    color: d.level >= 3 ? "#fff" : "var(--muted)",
-                  }}
-                >
-                  {d.day}
-                </span>
+                  className="size-5 rounded"
+                  style={{ background: HEAT[d.level] }}
+                />
               ))}
             </div>
           </div>

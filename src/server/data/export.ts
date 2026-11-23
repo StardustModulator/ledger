@@ -70,6 +70,35 @@ export async function exportEverything() {
       })
       .from(schema.attachment),
   ]);
+  const [
+    rulesConfig,
+    remittances,
+    tuitionBills,
+    i20Funding,
+    workShifts,
+    academicTerms,
+    workAuthorizations,
+    paystubs,
+    travelDays,
+    immigrationDocs,
+    creditScores,
+    f1Profile,
+    taxChecklists,
+  ] = await Promise.all([
+    db.select().from(schema.rulesConfig),
+    db.select().from(schema.remittance),
+    db.select().from(schema.tuitionBill),
+    db.select().from(schema.i20Funding),
+    db.select().from(schema.workShift),
+    db.select().from(schema.academicTerm),
+    db.select().from(schema.workAuthorization),
+    db.select().from(schema.paystub),
+    db.select().from(schema.travelDay),
+    db.select().from(schema.immigrationDoc),
+    db.select().from(schema.creditScore),
+    db.select().from(schema.f1Profile),
+    db.select().from(schema.taxChecklist),
+  ]);
   const live = new Set(transactions.map((t) => t.id));
   return plain({
     format: "ledger-export",
@@ -105,6 +134,27 @@ export async function exportEverything() {
     reconciliations,
     importBatches,
     attachments,
+    f1: {
+      rulesConfig,
+      remittances: remittances.map(({ remitterPanLast4Enc, ...r }) => ({
+        ...r,
+        remitterPanLast4: decryptNullable(remitterPanLast4Enc),
+      })),
+      tuitionBills,
+      i20Funding,
+      workShifts,
+      academicTerms,
+      workAuthorizations,
+      paystubs,
+      travelDays,
+      immigrationDocs: immigrationDocs.map(({ numberLast4Enc, ...d }) => ({
+        ...d,
+        numberLast4: decryptNullable(numberLast4Enc),
+      })),
+      creditScores,
+      profile: f1Profile,
+      taxChecklists,
+    },
   });
 }
 

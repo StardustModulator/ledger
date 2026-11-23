@@ -68,8 +68,14 @@ Everything here needs your accounts; the step-by-step guide is [DEPLOY.md](./DEP
 
 ## M9 — F-1 Hub
 
-- [ ] Tuition, I-20 funds, remittances with LRS/TCS, work hours, paystubs, documents, credit builder, tax pack, India side, rules config
+- [x] Tuition, I-20 funds, remittances with LRS/TCS, work hours, paystubs, documents, credit builder, tax pack, India side, rules config
 
 ## M10 — Hardening & polish
 
-- [ ] ASVS L2 review, dependency audit, a11y + performance pass, runbook, user guide
+- [x] ASVS L2 review, dependency audit, a11y + performance pass, runbook, user guide
+
+### Left for after deployment (needs the live site)
+
+- [ ] 👤 "Used daily for 3 days with no blockers"
+- [ ] 👤 Restore drill from a real `ledger-backups` file (the drill itself is tested locally)
+- [ ] 👤 Installed PWA on iPhone: Face ID unlock, push reminder

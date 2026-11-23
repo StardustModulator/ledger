@@ -498,3 +498,191 @@ export const attachment = pgTable(
   },
   (t) => [index("attachment_transaction_idx").on(t.transactionId)],
 );
+
+// ── F-1 Hub ─────────────────────────────────────────────────────────────────
+// Informational helpers only. Limits and rates live in `rules_config`, never in code paths.
+
+/** A configurable limit or rate with the date it was last checked against its source. */
+export const rulesConfig = pgTable("rules_config", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").notNull(),
+  sourceNote: text("source_note").notNull().default(""),
+  lastVerified: day("last_verified").notNull(),
+});
+
+/** Money sent from India to the US. Both sides are stored exactly as the banks reported them. */
+export const remittance = pgTable(
+  "remittance",
+  {
+    id: id(),
+    date: day("date").notNull(),
+    /** TCS and the LRS limit go by the remitter's PAN, so the remitter is recorded per transfer. */
+    remitterName: text("remitter_name").notNull(),
+    /** Encrypted last four characters of the PAN — never the full PAN. */
+    remitterPanLast4Enc: text("remitter_pan_last4_enc"),
+    purpose: text("purpose", { enum: ["education", "maintenance", "medical", "other"] }).notNull(),
+    sourceOfFunds: text("source_of_funds", { enum: ["loan", "self"] }).notNull(),
+    /** Paise converted (excluding fees, GST and TCS, which have their own columns). */
+    inrAmount: money("inr_amount").notNull(),
+    /** Cents that arrived. */
+    usdAmount: money("usd_amount").notNull(),
+    provider: text("provider").notNull().default(""),
+    feesInr: money("fees_inr")
+      .notNull()
+      .default(sql`0`),
+    gstInr: money("gst_inr")
+      .notNull()
+      .default(sql`0`),
+    tcsInr: money("tcs_inr")
+      .notNull()
+      .default(sql`0`),
+    /** INR per 1 USD on the date (mid-market); null when unknown. */
+    midMarketRate: numeric("mid_market_rate", { precision: 20, scale: 10 }),
+    /** USD received per 1 INR debited. */
+    effectiveRate: numeric("effective_rate", { precision: 20, scale: 10 }).notNull(),
+    fromAccountId: text("from_account_id").references(() => account.id, { onDelete: "set null" }),
+    toAccountId: text("to_account_id").references(() => account.id, { onDelete: "set null" }),
+    transferGroupId: text("transfer_group_id"),
+    /** Indian financial year label, e.g. "2026-27". */
+    indianFy: text("indian_fy").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("remittance_fy_idx").on(t.indianFy), index("remittance_date_idx").on(t.date)],
+);
+
+export const tuitionBill = pgTable(
+  "tuition_bill",
+  {
+    id: id(),
+    term: text("term").notNull(),
+    item: text("item").notNull(),
+    amount: money("amount").notNull(),
+    dueDate: day("due_date"),
+    paidAmount: money("paid_amount")
+      .notNull()
+      .default(sql`0`),
+    paidDate: day("paid_date"),
+    method: text("method", { enum: ["wire", "flywire", "card", "other"] }),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("tuition_bill_due_idx").on(t.dueDate)],
+);
+
+/** One funding source listed on an I-20. Rows that share an issue date belong to the same I-20. */
+export const i20Funding = pgTable("i20_funding", {
+  id: id(),
+  i20IssueDate: day("i20_issue_date").notNull(),
+  /** The I-20's estimated total expenses (same on every row of one I-20). */
+  estTotal: money("est_total").notNull(),
+  sourceKind: text("source_kind", {
+    enum: ["personal", "family", "loan", "scholarship"],
+  }).notNull(),
+  sourceAmount: money("source_amount").notNull(),
+  /** Date on the supporting document (bank letter, loan sanction, award letter). */
+  documentDate: day("document_date"),
+  note: text("note").notNull().default(""),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const workShift = pgTable(
+  "work_shift",
+  {
+    id: id(),
+    date: day("date").notNull(),
+    employer: text("employer").notNull(),
+    hours: numeric("hours", { precision: 4, scale: 2 }).notNull(),
+    isOnCampus: boolean("is_on_campus").notNull().default(true),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("work_shift_date_idx").on(t.date)],
+);
+
+/** The academic calendar: when school is in session and when it is on an official break. */
+export const academicTerm = pgTable("academic_term", {
+  id: id(),
+  name: text("name").notNull(),
+  start: day("start").notNull(),
+  end: day("end").notNull(),
+  kind: text("kind", { enum: ["in_session", "break"] }).notNull(),
+});
+
+export const workAuthorization = pgTable("work_authorization", {
+  id: id(),
+  type: text("type", { enum: ["on_campus", "CPT", "OPT", "STEM_OPT"] }).notNull(),
+  employer: text("employer").notNull().default(""),
+  start: day("start").notNull(),
+  end: day("end"),
+  notes: text("notes").notNull().default(""),
+});
+
+/** One paystub; every amount is US cents. */
+export const paystub = pgTable(
+  "paystub",
+  {
+    id: id(),
+    payDate: day("pay_date").notNull(),
+    employer: text("employer").notNull(),
+    gross: money("gross").notNull(),
+    federalWh: money("federal_wh")
+      .notNull()
+      .default(sql`0`),
+    stateWh: money("state_wh")
+      .notNull()
+      .default(sql`0`),
+    localWh: money("local_wh")
+      .notNull()
+      .default(sql`0`),
+    ficaSs: money("fica_ss")
+      .notNull()
+      .default(sql`0`),
+    ficaMedicare: money("fica_medicare")
+      .notNull()
+      .default(sql`0`),
+    net: money("net").notNull(),
+  },
+  (t) => [index("paystub_pay_date_idx").on(t.payDate)],
+);
+
+/** One stay in the US: the day of arrival and the day of departure (null = still there). */
+export const travelDay = pgTable("travel_day", {
+  id: id(),
+  dateIn: day("date_in").notNull(),
+  dateOut: day("date_out"),
+});
+
+export const immigrationDoc = pgTable("immigration_doc", {
+  id: id(),
+  kind: text("kind", {
+    enum: ["passport", "visa", "i20", "travel_signature", "ead", "ssn_card", "other"],
+  }).notNull(),
+  /** Encrypted last four characters of the document number — never the full number. */
+  numberLast4Enc: text("number_last4_enc"),
+  issueDate: day("issue_date"),
+  expiryDate: day("expiry_date"),
+  remindDaysBefore: integer("remind_days_before").notNull().default(90),
+});
+
+export const creditScore = pgTable(
+  "credit_score",
+  {
+    id: id(),
+    date: day("date").notNull(),
+    score: integer("score").notNull(),
+    source: text("source").notNull().default(""),
+  },
+  (t) => [index("credit_score_date_idx").on(t.date)],
+);
+
+/** Single row (`id = 'me'`): the programme dates the timeline helpers are computed from. */
+export const f1Profile = pgTable("f1_profile", {
+  id: text("id").primaryKey(),
+  programStart: day("program_start"),
+  programEnd: day("program_end"),
+  firstUsEntry: day("first_us_entry"),
+});
+
+/** Ticked items of the tax-season checklist, one row per calendar year. */
+export const taxChecklist = pgTable("tax_checklist", {
+  year: integer("year").primaryKey(),
+  checked: jsonb("checked").$type<string[]>().notNull(),
+});

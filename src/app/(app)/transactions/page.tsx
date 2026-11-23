@@ -29,6 +29,7 @@ export default async function TransactionsPage({
     <>
       <PageHeader title="Transactions" action={<AddButton />} />
       <SearchBar />
+      <h2 className="sr-only">Entries</h2>
       <TransactionList
         items={items}
         empty={

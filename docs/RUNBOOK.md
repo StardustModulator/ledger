@@ -339,3 +339,115 @@ today.
 do steps 2–6 as well, then delete **all** older files in `ledger-backups` by hand (Vercel dashboard →
 **Storage** → `ledger-backups`, or `vercel blob delete <path> --rw-token "$BACKUP_BLOB_TOKEN"` for
 each file), because whoever has the old key could read them if they ever got hold of the files.
+
+## Deploying a change
+
+1. Make the change on your laptop and run the checks: `pnpm lint && pnpm typecheck && pnpm test && pnpm test:e2e`.
+2. Commit and `git push`. GitHub Actions runs the same checks (the **CI** workflow).
+3. Vercel builds and deploys `main` automatically. Other branches never deploy (`vercel.json`).
+4. Open the app and check the screen you changed.
+
+If the change includes a new file in `drizzle/` (a database migration), do **Migrating the database**
+_before_ pushing, otherwise the new code will run against the old tables.
+
+## Rolling back
+
+Vercel keeps every previous deployment.
+
+1. Vercel dashboard → project `ledger` → **Deployments**.
+2. Find the last deployment that worked → **⋯** → **Instant Rollback** (or **Promote to Production**).
+3. You should see: the app behaves as before within a few seconds.
+4. Then fix the problem in git (`git revert <commit>` and push), so `main` and production agree again.
+
+A rollback does not undo database migrations. Migrations in this project only add things (new tables
+and columns), so older code keeps working against a newer database.
+
+## Migrating the database
+
+Migrations are never run automatically in production.
+
+1. Neon console → project → **Backup & Restore** → create a snapshot (the free plan keeps one manual
+   snapshot: delete the previous one first).
+2. On your laptop, in the project folder:
+
+   ```bash
+   read -s "DATABASE_URL_UNPOOLED?Paste the UNPOOLED production connection string: " && export DATABASE_URL_UNPOOLED
+   pnpm db:migrate
+   unset DATABASE_URL_UNPOOLED
+   ```
+
+3. You should see: `Migrations are up to date.`
+4. Re-run the GRANT statements for the read-only backup role (DEPLOY.md §5.3) so it can read new tables.
+5. Now push the code.
+
+## Rotating secrets
+
+| Secret                | How                                                                                    | Effect                                |
+| --------------------- | -------------------------------------------------------------------------------------- | ------------------------------------- |
+| `SESSION_SECRET`      | New value (`openssl rand -base64 32`) in Vercel → redeploy                             | Everyone is signed out; sign in again |
+| `CRON_SECRET`         | New value in Vercel **and** in GitHub (`gh secret set CRON_SECRET`) → redeploy         | Scheduled jobs use the new value      |
+| Vercel bypass secret  | Vercel → Deployment Protection → regenerate → `gh secret set VERCEL_BYPASS` → redeploy | —                                     |
+| `UNLOCK_PATH`         | New value in Vercel → redeploy → update your bookmark; reinstall the home-screen app   | The old unlock address stops existing |
+| `BACKUP_DATABASE_URL` | Change the role's password in Neon → `gh secret set BACKUP_DATABASE_URL`               | —                                     |
+| VAPID keys            | New pair → redeploy → turn reminders off and on again on each device                   | Old push subscriptions stop working   |
+
+### Rotating `APP_ENCRYPTION_KEY`
+
+Encrypted fields carry a key version (`v1:…`), so the old key must stay available until everything
+has been rewritten.
+
+1. Generate a new key: `openssl rand -base64 32`.
+2. In Vercel add `APP_ENCRYPTION_KEY_V1` = the **old** key, set `APP_ENCRYPTION_KEY` = the **new** key and
+   `APP_ENCRYPTION_KEY_VERSION` = `2`. Redeploy.
+3. New and edited records are now written with key 2; old ones are still read with key 1.
+4. Keep `APP_ENCRYPTION_KEY_V1` for good unless every old record has been re-saved (there is no bulk
+   re-encryption command yet). Never delete an old key you might still need: the data encrypted with it
+   would be unreadable, and so would receipts stored under it.
+5. Save both keys in your password manager.
+
+## Locked out: resetting sign-in
+
+Use this only if the passkey, the authenticator app **and** the recovery codes are all lost. It removes
+every sign-in method and re-opens first-run setup; your financial data is not touched.
+
+```bash
+vercel env pull .env.production.local --environment=production
+DATABASE_URL="$(grep ^DATABASE_URL_UNPOOLED .env.production.local | cut -d= -f2- | tr -d '"')" pnpm admin:reset-auth --yes
+rm .env.production.local
+```
+
+The script prints a one-time setup token. Open your unlock address, enter it, and set up a passkey,
+authenticator and recovery codes again. (If `vercel env pull` shows the variable as empty because it
+is a Secret, copy the unpooled connection string from the Neon console instead.)
+
+## Checking the locks
+
+Do this after any change to DNS, domains or Vercel settings.
+
+1. **Certificate log:** search crt.sh for `chakradharishiva.xyz`. You should see `*.chakradharishiva.xyz`
+   and your public site, never the secret name. (Never type the secret name into crt.sh or any other site.)
+2. **Other hosts are dead:** `curl -sI https://anything-else.chakradharishiva.xyz` and the project's
+   `*.vercel.app` address → 403 or 404.
+3. **Stealth:** in a private window, the secret host asks for the Vercel login; after that any path
+   except the unlock path is a plain 404.
+4. **Headers:** `VERCEL_BYPASS=… pnpm check:headers https://<secret-host>/<unlock-path>` → "All security headers look right."
+5. **Vercel settings:** Deployment Protection = Vercel Authentication, All Deployments. Firewall = 3 rules,
+   published. Git Fork Protection on. Toolbar, Analytics and Speed Insights off.
+6. **Your public site and email still work.**
+
+## Hitting a free-plan limit
+
+Nothing here upgrades to a paid plan on its own. If a limit is reached, things slow down or pause:
+
+- **Neon** (100 compute-hours or 1 GB per month): the database pauses until the next month. The app shows
+  its error screen. Check Neon → Billing/Usage. A one-person ledger normally uses a small fraction.
+- **Vercel Hobby** (function time, bandwidth): Vercel emails you and may pause the project. Check
+  Vercel → Usage.
+- **Vercel Blob** (1 GB, 2,000 uploads/lists a month): receipt uploads and backups start failing.
+  Delete old receipts or old `daily/` backups.
+- **GitHub Actions** (2,000 minutes a month for private repos): hourly jobs use roughly 300–700.
+  If CI pushes you over, change the schedule in `.github/workflows/jobs.yml` to every 2 hours
+  (`17 */2 * * *`). The app's lazy fallback covers the gaps.
+
+In every case your data stays where it is; decide calmly whether to wait for the monthly reset,
+clean up, or pay.

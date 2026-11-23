@@ -5,6 +5,7 @@ import {
   ChartPie,
   Eye,
   EyeOff,
+  GraduationCap,
   Home,
   Landmark,
   Lock,
@@ -36,6 +37,7 @@ const NAV: NavItem[] = [
   { href: "/accounts", label: "Accounts", icon: Landmark },
   { href: "/recurring", label: "Recurring", icon: CalendarClock },
   { href: "/goals", label: "Goals", icon: Target },
+  { href: "/f1", label: "F-1 Hub", icon: GraduationCap },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
@@ -48,7 +50,7 @@ const TABS: (NavItem & { also?: string[] })[] = [
     href: "/more",
     label: "More",
     icon: Menu,
-    also: ["/reports", "/accounts", "/recurring", "/goals", "/import", "/settings"],
+    also: ["/reports", "/accounts", "/recurring", "/goals", "/f1", "/import", "/settings"],
   },
 ];
 
@@ -125,7 +127,7 @@ export function AppShell({
       </a>
 
       {/* Desktop sidebar */}
-      <aside className="border-border bg-surface fixed inset-y-0 left-0 hidden w-60 flex-col border-r p-4 lg:flex">
+      <aside className="border-border bg-surface fixed inset-y-0 left-0 hidden w-60 flex-col border-r p-4 lg:flex print:hidden">
         <Link href="/" className="flex items-center gap-3 px-2 py-1">
           <Logo className="size-8" />
           <span className="text-lg font-semibold tracking-tight">Ledger</span>
@@ -175,7 +177,7 @@ export function AppShell({
       {/* Mobile bottom tabs */}
       <nav
         aria-label="Main"
-        className="border-border bg-surface/95 fixed inset-x-0 bottom-0 z-30 flex border-t pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+        className="border-border bg-surface/95 fixed inset-x-0 bottom-0 z-30 flex border-t pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden print:hidden"
       >
         {TABS.slice(0, 2).map(tab)}
         <div className="flex w-16 shrink-0 items-start justify-center">

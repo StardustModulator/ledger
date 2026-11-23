@@ -10,7 +10,7 @@ const buttonVariants = cva(
         primary: "bg-accent-solid text-white hover:brightness-110",
         secondary: "border border-border bg-elevated text-text hover:bg-border/60",
         ghost: "text-muted hover:bg-elevated hover:text-text",
-        danger: "bg-negative/15 text-negative hover:bg-negative/25",
+        danger: "bg-negative/15 text-negative-text hover:bg-negative/25",
         link: "text-accent-text underline-offset-4 hover:underline",
       },
       size: {

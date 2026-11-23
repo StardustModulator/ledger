@@ -197,3 +197,40 @@ after deployment (M2).
 - Transfer cost = what the amount sent would have bought at that day's reference rate − what arrived.
 - Chart colours are a fixed, validated categorical palette (colour-blind separation and contrast checked
   for both themes); more than seven slices fold into "Other"; every chart has a table view.
+
+## D27 — F-1 Hub: assumptions behind the visa and tax helpers
+
+Everything in the F-1 Hub is informational ("verify with JHU OIS / a tax professional"), and every
+number lives in `rules_config` with a source note and a last-verified date (a banner appears after 12
+months). The full list of assumptions is in `docs/F1.md`; the ones most worth double-checking:
+
+- **TCS:** estimated on the INR converted only (not fees or GST). The ₹10 lakh threshold is cumulative per
+  remitter per Indian FY across all purposes and banks. A loan-funded education transfer collects no TCS
+  **but still uses up the threshold** for later transfers — _verify with the bank / a CA_. Maintenance is
+  treated as "other purposes" (20% above the threshold).
+- **Remitter:** grouped by name per FY; the PAN's last 4 digits are stored (encrypted) as a reference only.
+- **Work hours:** weeks run Monday–Sunday; a week is exempt from the 20-hour cap only if all seven days
+  fall inside a break you entered. A missing academic calendar counts as "in session" (the strict reading).
+  Off-campus shifts need a CPT/OPT/STEM-OPT authorisation covering the date.
+- **CPT eligibility** = programme start + 9 months; **OPT window** = 90 days before to 60 days after the
+  programme end; **travel signature** stale after 12 months. All configurable.
+- **Days in the US:** arrival and departure days both count. **Exempt individual:** the first five
+  calendar years with any presence.
+- **Filing dates:** 15 April with US wages, 15 June without.
+- Not built: FD maturity dates (accounts have no maturity field), linking a remittance to its transfer
+  transaction, attaching supporting documents to I-20 funding rows.
+
+## D28 — No streaming skeleton on first load
+
+A route-level `loading.tsx` skeleton made the first screen stream in after the shell, which pushed
+Lighthouse's largest-contentful-paint from 0.8 s to 3–4 s (scores 86–93). Without it every screen renders
+complete in the first response: performance 99–100, accessibility 100 (mobile, measured locally on the
+production build, 2026-11-23). The trade-off: on a Neon cold start the first paint waits for the data
+instead of showing grey blocks. Lighthouse's "best practices" shows 96 only because its own
+service-worker fetch has no session cookie and gets the stealth 404.
+
+## D29 — Dialog scroll-lock gets the CSP nonce
+
+Radix dialogs inject a `<style>` tag to lock page scrolling. Under the strict CSP that tag needs the
+request's nonce, so the root layout passes it to the library (`get-nonce`). Found by a browser test that
+fails on any CSP violation in the console.

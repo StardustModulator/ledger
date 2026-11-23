@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { AppShell } from "@/components/app/app-shell";
 import { AutoLock } from "@/components/app/auto-lock";
+import { CommandPalette } from "@/components/app/command-palette";
 import { LedgerDataProvider } from "@/components/app/ledger-data";
 import { OfflineSync } from "@/components/app/offline-sync";
 import { ReauthProvider } from "@/components/app/reauth";
@@ -58,6 +59,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <OfflineSync />
             {children}
           </AppShell>
+          <CommandPalette />
           <Toaster />
           <RegisterServiceWorker />
         </AddTransactionProvider>

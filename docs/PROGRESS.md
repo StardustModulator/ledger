@@ -1,45 +1,42 @@
 # Progress
 
+_Last updated 2026-11-23._
+
 ## Done
 
-- **M0 — Project setup.** Next.js 16 + TypeScript strict, Tailwind v4 tokens, Vitest, Playwright,
-  Drizzle/PGlite, gitleaks pre-commit hook, GitHub Actions CI.
-- **M1 — Auth & security core.** Setup-token wizard, passkeys, TOTP, recovery codes, sessions with
-  re-auth, lockout, audit log, stealth proxy with CSP nonces, job-endpoint secret, privacy mode,
-  auto-lock, Security settings. 88 unit/integration tests, 20 browser tests.
-- **M3 — Accounts & transactions.** Money maths in integer minor units, accounts (encrypted names and
-  last-4), default categories, payees that learn their category, transactions with splits, tags and
-  status, linked transfers (incl. cross-currency), search with filters, bulk edit, undo, history,
-  reconciliation, category settings.
-- **M4 — Daily check-in, quick-add & PWA.** Keypad-first quick-add sheet with one-tap suggestions,
-  natural text entry ("chai 40", "uber 14.5 visa"), Today screen with month spend in the base
-  currency, attention cards, streaks and "Nothing else today", installable PWA (manifest, icons,
-  service worker), offline queue with an offline capture page, optional daily push reminder.
-  Exchange-rate backend (Frankfurter, cached daily, lazy fallback job) landed early because Today needs it.
-- **M5 — Budgets, recurring, rules, goals.** Zero-based ("ready to assign") and limits modes with
-  per-category rollover, assign / move money / copy last month (all undoable), recurring items with an
-  RRULE subset that post as pending when due, detection of recurring payments from history, a rules
-  engine with learned suggestions, goals with monthly amount needed. Today now shows left-to-spend,
-  bills due soon and tight budget categories.
-- **M6 — Multi-currency & FX.** Daily ECB rates with previous-business-day lookup, manual rates (per
-  day and per transaction), base-currency switch that never rewrites stored data, net worth in
-  USD / INR / native with a split by currency, profile and exchange-rate settings.
-- **M7 — Import / export / receipts / backups.** Statement import (CSV with nine built-in bank layouts
-  and saved custom ones, OFX/QFX, experimental PDF) with duplicate detection and whole-import undo;
-  CSV / JSON / age-encrypted exports behind re-auth; encrypted receipts with EXIF stripping; hourly job
-  and nightly backup workflows; restore drill tested locally; Data & backups page.
-- **M8 — Reports.** Spending by category (donut + table), budget vs actual, top payees, daily heat
-  map, cash flow by month, Sankey, net-worth trend, burn rate & runway, spending by currency and the
-  cost of cross-currency transfers vs mid-market. Periods: month, semester, academic year, Indian FY,
-  US tax year. Every chart has a table view, CSV export and print-to-PDF. (The Lighthouse check is
-  part of M10.)
+- **M0 — Project setup.** Next.js 16 + TypeScript strict, Tailwind v4, Vitest, Playwright, Drizzle/PGlite,
+  gitleaks pre-commit hook, GitHub Actions CI.
+- **M1 — Auth & security core.** Setup-token wizard, passkeys, TOTP, recovery codes, sessions with re-auth,
+  lockout, audit log, stealth proxy with CSP nonces, privacy mode, auto-lock.
+- **M3 — Accounts & transactions.** Splits, tags, transfers (incl. cross-currency), search, bulk edit, undo,
+  history, reconciliation.
+- **M4 — Daily check-in, quick-add & PWA.** Keypad, typed entries ("chai 40"), streaks, offline queue,
+  optional push reminder.
+- **M5 — Budgets, recurring, rules, goals.**
+- **M6 — Multi-currency & FX.** Daily ECB rates, manual rates, base-currency switch, net worth in USD/INR.
+- **M7 — Import / export / receipts / backups.** Statement import, encrypted receipts, exports behind
+  re-auth, hourly job + nightly backup workflows, restore drill tested locally.
+- **M8 — Reports.** Spending, cash flow, Sankey, net worth, runway, currencies; every chart with a table,
+  CSV and print.
+- **M9 — F-1 Hub.** Tuition, I-20 funds, remittances with LRS/TCS, work hours, paychecks (FICA flag),
+  documents & dates, credit builder, tax season pack (CSV + print), editable rules with "last verified".
+- **M10 — Hardening & polish.** ASVS L2 review (`SECURITY.md`), dependency audit clean, accessibility scans
+  (axe) of 30 screens in both themes, Lighthouse mobile 99–100 performance / 100 accessibility, command
+  palette and keyboard shortcuts, error pages, runbook, user guide.
 
-## Next
+Checks at this point: 577 unit/integration tests, 68 browser tests, lint, type-check and audit all green.
 
-- **M9 — F-1 Hub**, then **M10 — Hardening & polish**.
+## Next (needs Shiva)
 
-## Blockers
+- **M2 — First deployment.** Follow `docs/DEPLOY.md` from the top; it pauses at every dashboard step.
+  Roughly: back up Namecheap DNS → choose DNS option A or B → `vercel login` → new Vercel project →
+  Neon databases → Blob stores → secrets → migrate → wildcard domain → Deployment Protection → Firewall →
+  first-run wizard → GitHub secrets for jobs and backups (§15).
 
-- **M2 (first deployment)** needs Shiva: Vercel login, Neon, Namecheap DNS. Guide: `docs/DEPLOY.md`.
-- Testing the installed PWA on a real iPhone (Face ID, push) can only happen after M2.
-- The GitHub workflows (`jobs.yml`, `backup.yml`) skip themselves until their secrets exist (DEPLOY §15).
+## Blockers / cannot be verified before M2
+
+- Vercel Firewall rules, Deployment Protection, wildcard certificate and the crt.sh check.
+- The GitHub workflows `jobs.yml` and `backup.yml` (they skip themselves until their secrets exist) and the
+  real Blob calls.
+- The installed PWA on a real iPhone (Face ID, whether Vercel Authentication disturbs it, push).
+- HEIC receipts depend on the server's image library; if one fails the app asks for JPEG.

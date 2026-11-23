@@ -87,11 +87,7 @@ export default async function RecurringPage() {
                 return (
                   <Card key={month} className="p-4">
                     <h3 className="mb-3 text-sm font-semibold">{formatDate(month, "month")}</h3>
-                    <div
-                      className="grid grid-cols-7 gap-y-1 text-center text-xs"
-                      role="grid"
-                      aria-label={formatDate(month, "month")}
-                    >
+                    <div className="grid grid-cols-7 gap-y-1 text-center text-xs">
                       {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
                         <span key={i} className="text-muted pb-1" aria-hidden>
                           {d}
@@ -107,28 +103,28 @@ export default async function RecurringPage() {
                         return (
                           <span
                             key={date}
-                            role="gridcell"
                             title={label || undefined}
-                            aria-label={
-                              due.length ? `${formatDate(date, "day")}: ${label}` : undefined
-                            }
                             className={`num relative mx-auto grid size-8 place-items-center rounded-full ${
                               date === today
                                 ? "bg-accent-solid font-semibold text-white"
                                 : date < today
-                                  ? "text-muted/60"
+                                  ? "text-muted"
                                   : ""
                             }`}
                           >
                             {i + 1}
                             {due.length > 0 && (
-                              <span
-                                className={`absolute bottom-0.5 size-1.5 rounded-full ${
-                                  due.some((u) => u.recurring.amount < 0n)
-                                    ? "bg-negative"
-                                    : "bg-positive"
-                                }`}
-                              />
+                              <>
+                                <span
+                                  aria-hidden
+                                  className={`absolute bottom-0.5 size-1.5 rounded-full ${
+                                    due.some((u) => u.recurring.amount < 0n)
+                                      ? "bg-negative"
+                                      : "bg-positive"
+                                  }`}
+                                />
+                                <span className="sr-only">: {label}</span>
+                              </>
                             )}
                           </span>
                         );

@@ -14,6 +14,7 @@
   --accent-text: #a5b4fc;
   --positive: #22c55e;
   --negative: #f43f5e;
+  --negative-text: #fb7185;
   --warning: #f59e0b;
   --inr: #f97316;
   --usd: #38bdf8;
@@ -31,11 +32,12 @@
   --accent: #4f46e5;
   --accent-solid: #4f46e5;
   --accent-text: #4338ca;
-  --positive: #15803d;
+  --positive: #166534;
   --negative: #be123c;
-  --warning: #b45309;
-  --inr: #c2410c;
-  --usd: #0369a1;
+  --negative-text: #9f1239;
+  --warning: #92400e;
+  --inr: #9a3412;
+  --usd: #075985;
   --shadow: 0 1px 2px rgb(16 24 40 / 0.06), 0 8px 24px rgb(16 24 40 / 0.08);
 }
 
@@ -51,6 +53,7 @@
   --color-accent-text: var(--accent-text);
   --color-positive: var(--positive);
   --color-negative: var(--negative);
+  --color-negative-text: var(--negative-text);
   --color-warning: var(--warning);
   --color-inr: var(--inr);
   --color-usd: var(--usd);
@@ -155,9 +158,6 @@
 }
 
 @media print {
-  nav,
-  header,
-  aside,
   [data-no-print] {
     display: none !important;
   }
@@ -169,5 +169,9 @@
   main {
     padding: 0 !important;
     max-width: none !important;
+  }
+  /* Privacy mode must never blur a printed page. */
+  .num {
+    filter: none !important;
   }
 }

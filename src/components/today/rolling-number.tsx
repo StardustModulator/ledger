@@ -37,8 +37,9 @@ export function RollingMoney({
   }, [target]);
 
   return (
-    <span className={cn("num", className)} aria-label={formatMoney(minor, currency)}>
+    <span className={cn("num", className)}>
       <span aria-hidden>{formatMoney(BigInt(shown), currency)}</span>
+      <span className="sr-only">{formatMoney(minor, currency)}</span>
     </span>
   );
 }

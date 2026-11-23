@@ -4,3 +4,7 @@ allowBuilds:
   esbuild: true
   lefthook: true
   "@node-rs/argon2": true
+
+# Security: a transitive zod 4.1 (via @vercel/blob) has a known high-severity advisory; force the patched line.
+overrides:
+  "zod@>=4.0.0 <4.6.6": "^4.6.7"
