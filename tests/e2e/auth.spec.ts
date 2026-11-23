@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { generate } from "otplib";
 import { checkSecurityHeaders } from "../../src/lib/header-check";
-import { E2E_CRON_SECRET, E2E_PORT, E2E_SETUP_TOKEN, E2E_UNLOCK_PATH } from "./env";
+import { E2E_CRON_SECRET, E2E_PORT, E2E_SETUP_TOKEN, E2E_STATE_FILE, E2E_UNLOCK_PATH } from "./env";
 
 const UNLOCK = `/${E2E_UNLOCK_PATH}`;
 const ORIGIN = `http://localhost:${E2E_PORT}`;
@@ -42,6 +42,8 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test.afterAll(async () => {
+  // Later spec files reuse this signed-in session.
+  await context.storageState({ path: E2E_STATE_FILE });
   await context.close();
 });
 

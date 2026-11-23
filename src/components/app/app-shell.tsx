@@ -1,18 +1,31 @@
 "use client";
 
-import { Eye, EyeOff, Home, Lock, Settings, type LucideIcon } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  Home,
+  Landmark,
+  Lock,
+  Plus,
+  Receipt,
+  Settings,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTransition } from "react";
 import { setPreference } from "@/app/(app)/settings/security/actions";
 import { Logo } from "@/components/auth/auth-frame";
 import { cn } from "@/lib/cn";
+import { useAddTransaction } from "@/components/tx/add-transaction";
 import { lockNow } from "./auto-lock";
 
 type NavItem = { href: string; label: string; icon: LucideIcon };
 
 export const NAV: NavItem[] = [
   { href: "/", label: "Today", icon: Home },
+  { href: "/transactions", label: "Transactions", icon: Receipt },
+  { href: "/accounts", label: "Accounts", icon: Landmark },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
@@ -62,6 +75,24 @@ export function AppShell({
   unlockPath: string;
 }) {
   const pathname = usePathname();
+  const openAdd = useAddTransaction();
+  const half = Math.ceil(NAV.length / 2);
+  const tab = ({ href, label, icon: Icon }: NavItem) => {
+    const active = isActive(pathname, href);
+    return (
+      <Link
+        key={href}
+        href={href}
+        aria-current={active ? "page" : undefined}
+        className={cn(
+          "flex h-16 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium",
+          active ? "text-accent-text" : "text-muted",
+        )}
+      >
+        <Icon className="size-5" /> {label}
+      </Link>
+    );
+  };
   return (
     <div className="min-h-dvh lg:pl-60">
       <a
@@ -95,6 +126,14 @@ export function AppShell({
             );
           })}
         </nav>
+        <button
+          type="button"
+          onClick={() => openAdd()}
+          className="bg-accent-solid mb-3 flex h-10 items-center justify-center gap-2 rounded-lg text-sm font-medium text-white hover:brightness-110"
+        >
+          <Plus className="size-4" /> Add transaction
+          <kbd className="rounded bg-white/20 px-1.5 text-[11px]">N</kbd>
+        </button>
         <ShellActions privacy={privacy} unlockPath={unlockPath} />
       </aside>
 
@@ -116,22 +155,18 @@ export function AppShell({
         aria-label="Main"
         className="border-border bg-surface/95 fixed inset-x-0 bottom-0 z-30 flex border-t pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
-        {NAV.map(({ href, label, icon: Icon }) => {
-          const active = isActive(pathname, href);
-          return (
-            <Link
-              key={href}
-              href={href}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "flex h-16 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium",
-                active ? "text-accent-text" : "text-muted",
-              )}
-            >
-              <Icon className="size-5" /> {label}
-            </Link>
-          );
-        })}
+        {NAV.slice(0, half).map(tab)}
+        <div className="flex w-16 shrink-0 items-start justify-center">
+          <button
+            type="button"
+            aria-label="Add transaction"
+            onClick={() => openAdd()}
+            className="bg-accent-solid shadow-card -mt-5 grid size-14 place-items-center rounded-full text-white transition-transform active:scale-95"
+          >
+            <Plus className="size-6" />
+          </button>
+        </div>
+        {NAV.slice(half).map(tab)}
       </nav>
     </div>
   );

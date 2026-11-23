@@ -39,8 +39,8 @@ Everything here needs your accounts; the step-by-step guide is [DEPLOY.md](./DEP
 
 ## M3 — Accounts & transactions
 
-- [ ] Accounts, institutions, categories (seeded), payees
-- [ ] Transactions with splits, tags, status; transfers; search & filters; undo; history
+- [x] Accounts, institutions, categories (seeded), payees
+- [x] Transactions with splits, tags, status; transfers; search & filters; undo; history
 
 ## M4 — Daily check-in, quick-add & PWA
 

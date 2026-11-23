@@ -19,6 +19,7 @@ import {
   unsignExpiring,
 } from "../crypto";
 import { env, isSecureOrigin } from "../env";
+import { seedDefaults } from "../data/seed";
 import { audit } from "./audit";
 import {
   CHALLENGE_TTL_MS,
@@ -187,6 +188,7 @@ async function setupComplete(input: unknown): Promise<ActionResult> {
   if (existing) await db.update(schema.user).set(values).where(eq(schema.user.id, existing.id));
   else await db.insert(schema.user).values(values);
 
+  await seedDefaults();
   await clearCookie("setup");
   await audit("setup.completed", {
     meta: { passkeys: passkeys.length, totp: totps.length > 0 },

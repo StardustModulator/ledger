@@ -1,9 +1,16 @@
-import { ChevronRight, ShieldCheck, type LucideIcon } from "lucide-react";
+import { ChevronRight, Shapes, ShieldCheck, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { PageHeader } from "@/components/app/page-header";
 import { Card } from "@/components/ui/card";
+import { requireSession } from "@/server/auth/session";
 
 const SECTIONS: { href: string; label: string; description: string; icon: LucideIcon }[] = [
+  {
+    href: "/settings/categories",
+    label: "Categories",
+    description: "Groups and categories for spending and income",
+    icon: Shapes,
+  },
   {
     href: "/settings/security",
     label: "Security",
@@ -12,7 +19,8 @@ const SECTIONS: { href: string; label: string; description: string; icon: Lucide
   },
 ];
 
-export default function SettingsPage() {
+export default async function SettingsPage() {
+  await requireSession();
   return (
     <>
       <PageHeader title="Settings" />

@@ -1,11 +1,17 @@
+import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  char,
   customType,
+  date,
   index,
   integer,
   jsonb,
+  numeric,
+  pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -17,6 +23,10 @@ const id = () =>
     .primaryKey()
     .$defaultFn(() => ulid());
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+/** Money: integer minor units (paise/cents) of the row's currency. */
+const money = (name: string) => bigint(name, { mode: "bigint" });
+/** Calendar date as `YYYY-MM-DD`. */
+const day = (name: string) => date(name, { mode: "string" });
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
   dataType: () => "bytea",
   fromDriver: (value) => new Uint8Array(value),
@@ -113,4 +123,218 @@ export const auditLog = pgTable(
     meta: jsonb("meta").$type<Record<string, string | number | boolean | null>>(),
   },
   (t) => [index("audit_log_at_idx").on(t.at)],
+);
+
+// ── Accounts ────────────────────────────────────────────────────────────────
+
+export const accountType = pgEnum("account_type", [
+  "checking",
+  "savings",
+  "credit_card",
+  "cash",
+  "wallet",
+  "forex_card",
+  "investment",
+  "loan",
+  "asset",
+  "liability",
+]);
+
+export const institution = pgTable("institution", {
+  id: id(),
+  name: text("name").notNull().unique(),
+  country: char("country", { length: 2 }).notNull(),
+  logo: text("logo"),
+});
+
+export const account = pgTable("account", {
+  id: id(),
+  /** Encrypted nickname. */
+  nameEnc: text("name_enc").notNull(),
+  type: accountType("type").notNull(),
+  currency: char("currency", { length: 3 }).notNull(),
+  institutionId: text("institution_id").references(() => institution.id, { onDelete: "restrict" }),
+  /** Encrypted last four digits — never a full account or card number. */
+  last4Enc: text("last4_enc"),
+  openingBalance: money("opening_balance")
+    .notNull()
+    .default(sql`0`),
+  openingDate: day("opening_date").notNull(),
+  creditLimit: money("credit_limit"),
+  statementDay: integer("statement_day"),
+  dueDay: integer("due_day"),
+  interestRateBps: integer("interest_rate_bps"),
+  /** On budget: its money can be budgeted. Off: tracked for net worth only. */
+  onBudget: boolean("on_budget").notNull().default(true),
+  isArchived: boolean("is_archived").notNull().default(false),
+  sortOrder: integer("sort_order").notNull().default(0),
+  color: text("color"),
+  icon: text("icon"),
+  /** Short lowercase words that select this account in quick-add text ("visa", "hdfc"). */
+  aliases: text("aliases").array().notNull().default([]),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+// ── Categories, payees, tags ────────────────────────────────────────────────
+
+export const categoryGroup = pgTable("category_group", {
+  id: id(),
+  name: text("name").notNull(),
+  sortOrder: integer("sort_order").notNull().default(0),
+  isIncome: boolean("is_income").notNull().default(false),
+});
+
+export const category = pgTable(
+  "category",
+  {
+    id: id(),
+    groupId: text("group_id")
+      .notNull()
+      .references(() => categoryGroup.id, { onDelete: "restrict" }),
+    name: text("name").notNull(),
+    icon: text("icon"),
+    color: text("color"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    isArchived: boolean("is_archived").notNull().default(false),
+    /** Counted as neither spending nor income (e.g. recoverable TCS). */
+    isTransferLike: boolean("is_transfer_like").notNull().default(false),
+    /** For tax reports: `us_wages`, `in_interest`, `family_support`, `scholarship`, … */
+    taxTag: text("tax_tag"),
+  },
+  (t) => [index("category_group_idx").on(t.groupId)],
+);
+
+export const payee = pgTable(
+  "payee",
+  {
+    id: id(),
+    name: text("name").notNull(),
+    defaultCategoryId: text("default_category_id").references(() => category.id, {
+      onDelete: "set null",
+    }),
+    lastUsedAt: ts("last_used_at"),
+    useCount: integer("use_count").notNull().default(0),
+  },
+  (t) => [uniqueIndex("payee_name_lower_idx").on(sql`lower(${t.name})`)],
+);
+
+export const tag = pgTable("tag", { id: id(), name: text("name").notNull() }, (t) => [
+  uniqueIndex("tag_name_lower_idx").on(sql`lower(${t.name})`),
+]);
+
+// ── Transactions ────────────────────────────────────────────────────────────
+
+export const txStatus = pgEnum("tx_status", ["pending", "cleared", "reconciled"]);
+
+export const transaction = pgTable(
+  "transaction",
+  {
+    id: id(),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => account.id, { onDelete: "restrict" }),
+    date: day("date").notNull(),
+    /** Signed, in the account's currency: negative = money out, positive = money in. */
+    amount: money("amount").notNull(),
+    payeeId: text("payee_id").references(() => payee.id, { onDelete: "restrict" }),
+    notesEnc: text("notes_enc"),
+    status: txStatus("status").notNull().default("cleared"),
+    isTransfer: boolean("is_transfer").notNull().default(false),
+    /** Both sides of a transfer share this id. */
+    transferGroupId: text("transfer_group_id"),
+    /** Original foreign amount (e.g. a USD swipe on an INR card), unsigned minor units. */
+    origAmount: money("orig_amount"),
+    origCurrency: char("orig_currency", { length: 3 }),
+    /** Manual rate to the base currency for this transaction (overrides the daily rate). */
+    fxRate: numeric("fx_rate", { precision: 20, scale: 10 }),
+    importBatchId: text("import_batch_id"),
+    importHash: text("import_hash"),
+    recurringId: text("recurring_id"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+    deletedAt: ts("deleted_at"),
+  },
+  (t) => [
+    index("transaction_account_date_idx").on(t.accountId, t.date),
+    index("transaction_date_idx").on(t.date),
+    index("transaction_payee_idx").on(t.payeeId),
+    index("transaction_import_hash_idx").on(t.importHash),
+    index("transaction_transfer_group_idx").on(t.transferGroupId),
+  ],
+);
+
+/**
+ * Every non-transfer transaction has one or more splits whose amounts add up to the
+ * transaction amount (enforced in `server/data/transactions.ts` inside a DB transaction).
+ * A single-category transaction is simply one split; `category_id` NULL = uncategorised.
+ */
+export const transactionSplit = pgTable(
+  "transaction_split",
+  {
+    id: id(),
+    transactionId: text("transaction_id")
+      .notNull()
+      .references(() => transaction.id, { onDelete: "cascade" }),
+    categoryId: text("category_id").references(() => category.id, { onDelete: "restrict" }),
+    amount: money("amount").notNull(),
+    memo: text("memo"),
+  },
+  (t) => [
+    index("split_transaction_idx").on(t.transactionId),
+    index("split_category_idx").on(t.categoryId),
+  ],
+);
+
+export const transactionTag = pgTable(
+  "transaction_tag",
+  {
+    transactionId: text("transaction_id")
+      .notNull()
+      .references(() => transaction.id, { onDelete: "cascade" }),
+    tagId: text("tag_id")
+      .notNull()
+      .references(() => tag.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.transactionId, t.tagId] })],
+);
+
+/** Snapshot of rows before an edit, so the "Undo" toast can put them back. Pruned after a day. */
+export const undoSnapshot = pgTable("undo_snapshot", {
+  id: id(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  kind: text("kind").notNull(),
+  payload: jsonb("payload").notNull(),
+  usedAt: ts("used_at"),
+});
+
+export const savedFilter = pgTable("saved_filter", {
+  id: id(),
+  name: text("name").notNull(),
+  query: text("query").notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const reconciliation = pgTable("reconciliation", {
+  id: id(),
+  accountId: text("account_id")
+    .notNull()
+    .references(() => account.id, { onDelete: "restrict" }),
+  statementDate: day("statement_date").notNull(),
+  statementBalance: money("statement_balance").notNull(),
+  clearedBalance: money("cleared_balance").notNull(),
+  completedAt: ts("completed_at"),
+});
+
+/** Heartbeat and result of scheduled / lazy jobs (shown in Settings). */
+export const jobRun = pgTable(
+  "job_run",
+  {
+    id: id(),
+    job: text("job").notNull(),
+    startedAt: ts("started_at").notNull().defaultNow(),
+    finishedAt: ts("finished_at"),
+    ok: boolean("ok"),
+    detail: jsonb("detail").$type<Record<string, string | number | boolean | null>>(),
+  },
+  (t) => [index("job_run_job_idx").on(t.job, t.startedAt)],
 );
