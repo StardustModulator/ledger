@@ -1,5 +1,4 @@
 import { describe, expect, test } from "vitest";
-// @ts-expect-error — plain .mjs script without type declarations
 import { needsMonthlyCopy, selectForDeletion } from "../../scripts/backup-upload.mjs";
 
 const name = (date: string) => `ledger-${date}T0815Z.dump.age`;
