@@ -1,0 +1,13 @@
+# Git hooks. Installed automatically by `pnpm install` (lefthook postinstall).
+pre-commit:
+  parallel: true
+  commands:
+    secrets:
+      # Blocks the commit if a secret is found in staged changes.
+      run: gitleaks protect --staged --redact --no-banner
+    format:
+      glob: "*.{ts,tsx,js,mjs,json,css,md,yml,yaml}"
+      run: pnpm exec prettier --check {staged_files}
+    lint:
+      glob: "*.{ts,tsx,js,mjs}"
+      run: pnpm exec eslint {staged_files}
