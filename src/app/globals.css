@@ -91,7 +91,8 @@
     font-feature-settings: "tnum", "cv11";
   }
   /* Privacy mode: amounts are blurred until tapped/hovered. */
-  [data-privacy="on"] .num:not(:hover):not(:focus):not([data-reveal="true"]) {
+  [data-privacy="on"] .num:not(:hover):not(:focus):not([data-reveal="true"]),
+  [data-idle] .num {
     filter: blur(0.4em);
     user-select: none;
   }
@@ -105,5 +106,17 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
   }
 }

@@ -2,7 +2,7 @@
 export const E2E_PORT = 3100;
 export const E2E_UNLOCK_PATH = "e2e-unlock-path-0000";
 export const E2E_SETUP_TOKEN = "e2e-setup-token";
-export const E2E_CRON_SECRET = "e2e-cron-secret";
+export const E2E_CRON_SECRET = "e2e-cron-secret-0000000000";
 
 const b64 = (byte: number) => Buffer.alloc(32, byte).toString("base64");
 

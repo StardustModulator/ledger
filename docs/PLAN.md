@@ -16,13 +16,13 @@ Legend: `[x]` done · `[ ]` to do · 👤 needs Shiva (a dashboard click, a logi
 
 ## M1 — Auth & security core
 
-- [ ] Setup-token wizard (one-time, locks permanently)
-- [ ] Passkeys (WebAuthn), TOTP, recovery codes (Argon2id)
-- [ ] Sessions (hashed tokens, idle + absolute timeouts), re-auth for sensitive actions
-- [ ] Postgres-backed rate limiting and lockout, audit log
-- [ ] Security headers + CSP nonces, stealth proxy (host allow-list, secret unlock path, 404 otherwise)
-- [ ] Job endpoint secret check, noindex everywhere, privacy blur, auto-lock
-- [ ] Unit tests + Playwright E2E with a virtual authenticator, header check script
+- [x] Setup-token wizard (one-time, locks permanently)
+- [x] Passkeys (WebAuthn), TOTP, recovery codes (Argon2id)
+- [x] Sessions (hashed tokens, idle + absolute timeouts), re-auth for sensitive actions
+- [x] Postgres-backed rate limiting and lockout, audit log
+- [x] Security headers + CSP nonces, stealth proxy (host allow-list, secret unlock path, 404 otherwise)
+- [x] Job endpoint secret check, noindex everywhere, privacy blur, auto-lock
+- [x] Unit tests + Playwright E2E with a virtual authenticator, header check script
 
 ## M2 — First deployment 👤
 

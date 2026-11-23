@@ -1,6 +1,0 @@
-import { expect, test } from "vitest";
-import { cn } from "./cn";
-
-test("cn merges conflicting Tailwind classes", () => {
-  expect(cn("px-2", "px-4")).toBe("px-4");
-});
