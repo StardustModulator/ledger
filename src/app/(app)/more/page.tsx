@@ -1,5 +1,6 @@
 import {
   CalendarClock,
+  ChartPie,
   ChevronRight,
   Landmark,
   Settings,
@@ -12,6 +13,12 @@ import { Card } from "@/components/ui/card";
 import { requireSession } from "@/server/auth/session";
 
 const MORE_LINKS: { href: string; label: string; description: string; icon: LucideIcon }[] = [
+  {
+    href: "/reports",
+    label: "Reports",
+    description: "Spending, cash flow, net worth, runway",
+    icon: ChartPie,
+  },
   {
     href: "/accounts",
     label: "Accounts",

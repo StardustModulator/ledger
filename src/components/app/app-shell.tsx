@@ -2,6 +2,7 @@
 
 import {
   CalendarClock,
+  ChartPie,
   Eye,
   EyeOff,
   Home,
@@ -31,6 +32,7 @@ const NAV: NavItem[] = [
   { href: "/", label: "Today", icon: Home },
   { href: "/transactions", label: "Transactions", icon: Receipt },
   { href: "/budget", label: "Budget", icon: PiggyBank },
+  { href: "/reports", label: "Reports", icon: ChartPie },
   { href: "/accounts", label: "Accounts", icon: Landmark },
   { href: "/recurring", label: "Recurring", icon: CalendarClock },
   { href: "/goals", label: "Goals", icon: Target },
@@ -46,7 +48,7 @@ const TABS: (NavItem & { also?: string[] })[] = [
     href: "/more",
     label: "More",
     icon: Menu,
-    also: ["/accounts", "/recurring", "/goals", "/import", "/settings"],
+    also: ["/reports", "/accounts", "/recurring", "/goals", "/import", "/settings"],
   },
 ];
 

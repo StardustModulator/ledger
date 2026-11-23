@@ -28,10 +28,15 @@
   and saved custom ones, OFX/QFX, experimental PDF) with duplicate detection and whole-import undo;
   CSV / JSON / age-encrypted exports behind re-auth; encrypted receipts with EXIF stripping; hourly job
   and nightly backup workflows; restore drill tested locally; Data & backups page.
+- **M8 — Reports.** Spending by category (donut + table), budget vs actual, top payees, daily heat
+  map, cash flow by month, Sankey, net-worth trend, burn rate & runway, spending by currency and the
+  cost of cross-currency transfers vs mid-market. Periods: month, semester, academic year, Indian FY,
+  US tax year. Every chart has a table view, CSV export and print-to-PDF. (The Lighthouse check is
+  part of M10.)
 
 ## Next
 
-- **M8 — Reports, net worth, runway.**
+- **M9 — F-1 Hub**, then **M10 — Hardening & polish**.
 
 ## Blockers
 

@@ -186,3 +186,14 @@ decrypts and restores into `ledger-dev` and checks row counts, that splits add u
 transfer has two sides. The drill was exercised locally against Postgres 17 in Docker, including
 deliberately corrupted dumps. The workflows themselves and the real Blob calls can only be verified
 after deployment (M2).
+
+## D26 — Report definitions
+
+- Spending is net of refunds; transfers and transfer-like categories are excluded; uncategorised money
+  in counts as income. Everything is valued in the chosen currency at each transaction's own date.
+- Semesters: Spring = Jan–May, Summer = Jun–Jul, Fall = Aug–Dec. Academic year = 1 Aug – 31 Jul.
+- Runway: funds in on-budget accounts (minus card debt) ÷ average spending of the last three _complete_
+  months; no forecast is shown until one complete month exists.
+- Transfer cost = what the amount sent would have bought at that day's reference rate − what arrived.
+- Chart colours are a fixed, validated categorical palette (colour-blind separation and contrast checked
+  for both themes); more than seven slices fold into "Other"; every chart has a table view.

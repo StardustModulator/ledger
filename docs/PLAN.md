@@ -64,7 +64,7 @@ Everything here needs your accounts; the step-by-step guide is [DEPLOY.md](./DEP
 
 ## M8 — Reports, net worth, runway
 
-- [ ] Spending, cash flow, Sankey, net worth, runway, currency & remittance cost; period selector
+- [x] Spending, cash flow, Sankey, net worth, runway, currency & remittance cost; period selector
 
 ## M9 — F-1 Hub
 
