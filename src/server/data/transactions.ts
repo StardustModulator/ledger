@@ -46,7 +46,9 @@ export type TxInput = {
   splits?: SplitInput[];
   origAmount?: bigint | null;
   origCurrency?: string | null;
+  /** Manual rate: 1 unit of the account currency = `fxRate` units of `fxQuote`. */
   fxRate?: string | null;
+  fxQuote?: string | null;
   importBatchId?: string | null;
   importHash?: string | null;
   recurringId?: string | null;
@@ -168,6 +170,7 @@ export async function createTransaction(input: TxInput, outer?: DbOrTx): Promise
         origAmount: input.origAmount ?? null,
         origCurrency: input.origCurrency ?? null,
         fxRate: input.fxRate ?? null,
+        fxQuote: input.fxRate ? (input.fxQuote ?? null) : null,
         importBatchId: input.importBatchId ?? null,
         importHash: input.importHash ?? null,
         recurringId: input.recurringId ?? null,
@@ -364,7 +367,13 @@ export async function updateTransaction(id: string, input: TxInput): Promise<str
         status: input.status ?? existing.status,
         origAmount: input.origAmount ?? null,
         origCurrency: input.origCurrency ?? null,
-        fxRate: input.fxRate ?? existing.fxRate,
+        fxRate: input.fxRate === undefined ? existing.fxRate : input.fxRate,
+        fxQuote:
+          input.fxRate === undefined
+            ? existing.fxQuote
+            : input.fxRate
+              ? (input.fxQuote ?? null)
+              : null,
         updatedAt: new Date(),
       })
       .where(eq(t.id, id));
@@ -605,6 +614,7 @@ export type TxView = {
   origAmount: bigint | null;
   origCurrency: string | null;
   fxRate: string | null;
+  fxQuote: string | null;
   importBatchId: string | null;
   recurringId: string | null;
 };
@@ -676,6 +686,7 @@ async function hydrate(
       origAmount: row.origAmount,
       origCurrency: row.origCurrency,
       fxRate: row.fxRate,
+      fxQuote: row.fxQuote,
       importBatchId: row.importBatchId,
       recurringId: row.recurringId,
     };

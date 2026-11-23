@@ -54,8 +54,8 @@ Everything here needs your accounts; the step-by-step guide is [DEPLOY.md](./DEP
 
 ## M6 — Multi-currency & FX
 
-- [ ] Daily FX (Frankfurter) with cache + manual override, base-currency switch
-- [ ] Cross-currency transfers, net worth in USD/INR/native, number formatting
+- [x] Daily FX (Frankfurter) with cache + manual override, base-currency switch
+- [x] Cross-currency transfers, net worth in USD/INR/native, number formatting
 
 ## M7 — Import / export / receipts / backups UI
 

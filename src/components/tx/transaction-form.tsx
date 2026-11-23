@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Segmented, Select, Textarea } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
+import { rateEntry, shownRate } from "@/lib/fx-entry";
 import { currencyInfo, formatMoney, parseAmount, toDecimalString } from "@/lib/money";
 import type { TxView } from "@/server/data/transactions";
 import { CategorySelect } from "./category-select";
@@ -46,7 +47,7 @@ export function TransactionForm({
   };
   onDone?: () => void;
 }) {
-  const { accounts, payees, tags: knownTags, today } = useLedgerData();
+  const { accounts, payees, tags: knownTags, today, baseCurrency } = useLedgerData();
   const router = useRouter();
   const uid = useId();
   const [pending, startTransition] = useTransition();
@@ -123,6 +124,11 @@ export function TransactionForm({
       : [],
   );
   const isSplit = splits.length > 0;
+  const [fxRate, setFxRate] = useState(
+    initial?.fxRate && initial.fxQuote === baseCurrency
+      ? shownRate(initial.fxRate, initial.currency, baseCurrency)
+      : "",
+  );
 
   const total = parseAmount(amount, currency);
   const splitSum = splits.reduce((acc, s) => acc + (parseAmount(s.amount, currency) ?? 0n), 0n);
@@ -168,6 +174,7 @@ export function TransactionForm({
               notes,
               tags,
               status,
+              fxRate,
               splits: isSplit ? splits : [],
             });
       if (!res.ok) {
@@ -410,6 +417,31 @@ export function TransactionForm({
           </Select>
         </Field>
       </div>
+
+      {kind !== "transfer" && currency !== baseCurrency && (
+        <Field
+          label="Exchange rate (optional)"
+          htmlFor={`${uid}-fx`}
+          hint="Leave empty to use the day's reference rate. Fill in the rate your bank actually gave you."
+        >
+          <div className="flex items-center gap-2">
+            <span className="num text-muted shrink-0 text-sm">
+              {rateEntry(currency, baseCurrency).left}
+            </span>
+            <Input
+              id={`${uid}-fx`}
+              inputMode="decimal"
+              autoComplete="off"
+              value={fxRate}
+              onChange={(e) => setFxRate(e.target.value)}
+              className="num"
+            />
+            <span className="num text-muted shrink-0 text-sm">
+              {rateEntry(currency, baseCurrency).right}
+            </span>
+          </div>
+        </Field>
+      )}
 
       <Field label="Note" htmlFor={`${uid}-notes`}>
         <Textarea

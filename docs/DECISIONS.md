@@ -146,3 +146,9 @@ Supported schedule: `FREQ` daily/weekly/monthly/yearly, `INTERVAL`, `BYMONTHDAY`
 
 Chosen by hand → rules (lowest priority number first) → the payee's last-used category → uncategorised.
 A payee re-categorised by hand twice produces a "create a rule?" suggestion.
+
+## D21 — Net worth history is computed, not snapshotted
+
+The spec lists a `net_worth_snapshot` table. Net worth on any past date is instead computed from the
+transactions and that day's rate, so back-dated entries and corrections are always reflected. No
+snapshot table exists.

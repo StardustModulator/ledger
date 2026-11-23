@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { todayIn } from "@/lib/dates";
+import { storedRate } from "@/lib/fx-entry";
 import { parseAmount } from "@/lib/money";
 import { guard, UserError } from "@/server/action";
 import { requireSessionForAction } from "@/server/auth/session";
@@ -44,6 +45,8 @@ const txForm = z.object({
   notes: z.string().max(500).default(""),
   tags: z.string().max(200).default(""),
   status: status.default("cleared"),
+  /** Optional manual exchange rate, as typed (see lib/fx-entry). "" = use the daily rate. */
+  fxRate: z.string().max(20).optional(),
   splits: z
     .array(
       z.object({
@@ -88,10 +91,18 @@ function refresh() {
 
 export async function saveTransaction(form: TxForm) {
   return guard(async () => {
-    await requireSessionForAction();
+    const { user } = await requireSessionForAction();
     const f = parsed(txForm, form);
     const account = await getAccount(f.accountId);
     if (!account) throw new UserError("That account no longer exists.");
+    let fxRate: string | null | undefined;
+    if (f.fxRate !== undefined) {
+      fxRate = null;
+      if (f.fxRate.trim() !== "" && account.currency !== user.baseCurrency) {
+        fxRate = storedRate(f.fxRate, account.currency, user.baseCurrency);
+        if (fxRate === null) throw new UserError("That exchange rate doesn't look right.");
+      }
+    }
     const sign = f.kind === "expense" ? -1n : 1n;
     const amount = sign * positive(f.amount, account.currency);
     const splits: SplitInput[] = f.splits.map((s) => ({
@@ -109,6 +120,8 @@ export async function saveTransaction(form: TxForm) {
       tags: f.tags.split(/[,\s]+/).filter(Boolean),
       categoryId: f.categoryId || null,
       splits: splits.length > 1 ? splits : undefined,
+      fxRate,
+      fxQuote: fxRate ? user.baseCurrency : null,
     };
     if (f.id) {
       const undoId: string | undefined = await updateTransaction(f.id, input);

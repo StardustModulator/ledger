@@ -1,10 +1,31 @@
-import { BellRing, ChevronRight, Shapes, ShieldCheck, Wand2, type LucideIcon } from "lucide-react";
+import {
+  ArrowLeftRight,
+  BellRing,
+  ChevronRight,
+  Shapes,
+  ShieldCheck,
+  UserRound,
+  Wand2,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { PageHeader } from "@/components/app/page-header";
 import { Card } from "@/components/ui/card";
 import { requireSession } from "@/server/auth/session";
 
 const SECTIONS: { href: string; label: string; description: string; icon: LucideIcon }[] = [
+  {
+    href: "/settings/profile",
+    label: "Profile & currency",
+    description: "Name, base currency, time zone",
+    icon: UserRound,
+  },
+  {
+    href: "/settings/currency",
+    label: "Exchange rates",
+    description: "Daily rates, manual rates, sync status",
+    icon: ArrowLeftRight,
+  },
   {
     href: "/settings/categories",
     label: "Categories",

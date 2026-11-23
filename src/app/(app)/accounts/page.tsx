@@ -6,9 +6,12 @@ import { CurrencyTag, Money } from "@/components/money";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ACCOUNT_TYPE_LABELS, COUNTRY_LABELS } from "@/lib/account-types";
+import { todayIn } from "@/lib/dates";
 import { sum } from "@/lib/money";
+import { netWorth } from "@/lib/networth";
 import { requireSession } from "@/server/auth/session";
 import { listAccounts, type AccountView } from "@/server/data/accounts";
+import { loadRateBook } from "@/server/data/fx";
 
 function AccountRow({ account }: { account: AccountView }) {
   return (
@@ -41,11 +44,26 @@ function AccountRow({ account }: { account: AccountView }) {
 export default async function AccountsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ archived?: string }>;
+  searchParams: Promise<{ archived?: string; in?: string }>;
 }) {
-  await requireSession();
-  const showArchived = (await searchParams).archived === "1";
-  const accounts = await listAccounts({ includeArchived: showArchived });
+  const { user } = await requireSession();
+  const params = await searchParams;
+  const showArchived = params.archived === "1";
+  const [accounts, book] = await Promise.all([
+    listAccounts({ includeArchived: showArchived }),
+    loadRateBook(),
+  ]);
+  const today = todayIn(user.timezone);
+  const viewIn = params.in === "INR" || params.in === "USD" ? params.in : user.baseCurrency;
+  const worth = netWorth(
+    accounts
+      .filter((a) => !a.isArchived)
+      .map((a) => ({ currency: a.currency, country: a.country, balance: a.balance })),
+    book,
+    viewIn,
+    today,
+  );
+  const viewOptions = [...new Set([user.baseCurrency, "USD", "INR"])];
   const addLink = (
     <Link href="/accounts/new" className={buttonVariants()}>
       <Plus /> Add account
@@ -81,6 +99,65 @@ export default async function AccountsPage({
   return (
     <>
       <PageHeader title="Accounts" action={addLink} back={{ href: "/more", label: "More" }} />
+
+      <Card className="mb-8 p-5">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-muted text-sm">Net worth</p>
+          <nav
+            aria-label="Show net worth in"
+            className="bg-elevated flex gap-1 rounded-lg p-1 text-xs font-medium"
+          >
+            {viewOptions.map((c) => (
+              <Link
+                key={c}
+                href={`/accounts?in=${c}${showArchived ? "&archived=1" : ""}`}
+                aria-current={c === viewIn ? "true" : undefined}
+                className={`rounded-md px-2.5 py-1 ${c === viewIn ? "bg-surface text-text shadow-sm" : "text-muted"}`}
+              >
+                {c}
+              </Link>
+            ))}
+          </nav>
+        </div>
+        <Money
+          minor={worth.net}
+          currency={viewIn}
+          className={`mt-1 block text-4xl font-semibold tracking-tight ${worth.net < 0n ? "text-negative" : ""}`}
+        />
+        <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2 text-sm">
+          <div>
+            <dt className="text-muted">Assets</dt>
+            <dd className="font-medium">
+              <Money minor={worth.assets} currency={viewIn} />
+            </dd>
+          </div>
+          <div>
+            <dt className="text-muted">Liabilities</dt>
+            <dd className="font-medium">
+              <Money minor={worth.liabilities} currency={viewIn} />
+            </dd>
+          </div>
+          {worth.byCurrency.map((c) => (
+            <div key={c.currency}>
+              <dt className="text-muted flex items-center gap-1.5">
+                Held in <CurrencyTag currency={c.currency} />
+              </dt>
+              <dd className="font-medium">
+                <Money minor={c.net} currency={c.currency} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+        {worth.missingRates > 0 && (
+          <p className="text-warning mt-3 text-xs">
+            {worth.missingRates} account{worth.missingRates === 1 ? " is" : "s are"} left out: no
+            exchange rate yet.{" "}
+            <Link href="/settings/currency" className="underline underline-offset-2">
+              Fetch rates
+            </Link>
+          </p>
+        )}
+      </Card>
       {countries.map((country) => {
         const inCountry = accounts.filter((a) => a.country === country);
         const currencies = [...new Set(inCountry.map((a) => a.currency))];

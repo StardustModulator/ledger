@@ -21,11 +21,13 @@
   RRULE subset that post as pending when due, detection of recurring payments from history, a rules
   engine with learned suggestions, goals with monthly amount needed. Today now shows left-to-spend,
   bills due soon and tight budget categories.
+- **M6 — Multi-currency & FX.** Daily ECB rates with previous-business-day lookup, manual rates (per
+  day and per transaction), base-currency switch that never rewrites stored data, net worth in
+  USD / INR / native with a split by currency, profile and exchange-rate settings.
 
 ## Next
 
-- **M6 — Multi-currency & FX** (the rate backend already exists; remaining: base-currency switch,
-  rate settings, net worth in USD/INR/native).
+- **M7 — Import / export / receipts / backups UI.**
 
 ## Blockers
 
