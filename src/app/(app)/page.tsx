@@ -1,4 +1,14 @@
-import { AlertCircle, ChevronRight, Clock, Landmark, Plus, Receipt, Tags } from "lucide-react";
+import {
+  AlertCircle,
+  CalendarClock,
+  ChevronRight,
+  Clock,
+  Landmark,
+  PiggyBank,
+  Plus,
+  Receipt,
+  Tags,
+} from "lucide-react";
 import Link from "next/link";
 import { after } from "next/server";
 import { EmptyState } from "@/components/app/empty-state";
@@ -9,13 +19,17 @@ import { RollingMoney } from "@/components/today/rolling-number";
 import { TransactionList } from "@/components/tx/transaction-list";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { formatDate, startOfMonth, todayIn } from "@/lib/dates";
+import { budgetStatus } from "@/lib/budget";
+import { formatDate, relativeDay, startOfMonth, todayIn } from "@/lib/dates";
 import { emptyFilter } from "@/lib/filter";
+import { formatMoney } from "@/lib/money";
 import { requireSession } from "@/server/auth/session";
 import { listAccounts } from "@/server/data/accounts";
+import { loadBudget } from "@/server/data/budget";
 import { checkinState } from "@/server/data/checkin";
 import { loadFacts, totalsIn } from "@/server/data/facts";
 import { loadRateBook } from "@/server/data/fx";
+import { dueSoon, listRecurring } from "@/server/data/recurring";
 import { listTransactions } from "@/server/data/transactions";
 import { ensureDailyJobs } from "@/server/jobs";
 
@@ -47,14 +61,22 @@ export default async function TodayPage() {
     );
   }
 
-  const [facts, book, todays, uncategorised, pending, checkin] = await Promise.all([
-    loadFacts(startOfMonth(today), today),
-    loadRateBook(),
-    listTransactions({ ...emptyFilter(), from: today, to: today }, { limit: 200 }),
-    listTransactions({ ...emptyFilter(), is: ["uncategorized"] }, { limit: 100 }),
-    listTransactions({ ...emptyFilter(), status: "pending" }, { limit: 100 }),
-    checkinState(today),
-  ]);
+  const [facts, book, todays, uncategorised, pending, checkin, budgetView, recurring] =
+    await Promise.all([
+      loadFacts(startOfMonth(today), today),
+      loadRateBook(),
+      listTransactions({ ...emptyFilter(), from: today, to: today }, { limit: 200 }),
+      listTransactions({ ...emptyFilter(), is: ["uncategorized"] }, { limit: 100 }),
+      listTransactions({ ...emptyFilter(), status: "pending" }, { limit: 100 }),
+      checkinState(today),
+      loadBudget(startOfMonth(today), base),
+      listRecurring(),
+    ]);
+  const bills = dueSoon(recurring, today);
+  const tight = [...budgetView.budget.rows.values()].filter((r) => {
+    const status = budgetStatus(r);
+    return r.categoryId !== "" && (status === "close" || status === "over");
+  }).length;
   const month = totalsIn(facts, base, book);
   const day = totalsIn(
     facts.filter((f) => f.date === today),
@@ -64,6 +86,16 @@ export default async function TodayPage() {
   const count = (n: number, more: boolean) => (more ? `${n}+` : String(n));
 
   const attention = [
+    ...bills.map((bill) => ({
+      href: "/recurring",
+      icon: CalendarClock,
+      text: `${bill.name} is due ${relativeDay(bill.nextDate, today).toLowerCase()} · ${formatMoney(-bill.amount, bill.currency)}`,
+    })),
+    tight > 0 && {
+      href: "/budget",
+      icon: PiggyBank,
+      text: `${tight} budget ${tight === 1 ? "category is" : "categories are"} at 90% or more`,
+    },
     uncategorised.items.length > 0 && {
       href: "/transactions?q=is:uncategorized",
       icon: Tags,
@@ -90,19 +122,31 @@ export default async function TodayPage() {
       />
 
       <Card className="mb-4 p-5">
-        <p className="text-muted text-sm">Spent this month</p>
+        <p className="text-muted text-sm">
+          {budgetView.hasAnyBudget ? "Left to spend this month" : "Spent this month"}
+        </p>
         <RollingMoney
-          minor={month.spending}
+          minor={budgetView.hasAnyBudget ? budgetView.budget.leftToSpend : month.spending}
           currency={base}
-          className="mt-1 block text-5xl font-semibold tracking-tight"
+          className={`mt-1 block text-5xl font-semibold tracking-tight ${
+            budgetView.hasAnyBudget && budgetView.budget.leftToSpend < 0n ? "text-negative" : ""
+          }`}
         />
-        <dl className="mt-4 flex gap-8 text-sm">
+        <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-3 text-sm">
           <div>
             <dt className="text-muted">Today</dt>
             <dd className="mt-0.5 font-medium">
               <Money minor={day.spending} currency={base} />
             </dd>
           </div>
+          {budgetView.hasAnyBudget && (
+            <div>
+              <dt className="text-muted">Spent this month</dt>
+              <dd className="mt-0.5 font-medium">
+                <Money minor={month.spending} currency={base} />
+              </dd>
+            </div>
+          )}
           <div>
             <dt className="text-muted">Income this month</dt>
             <dd className="mt-0.5 font-medium">

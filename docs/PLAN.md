@@ -49,8 +49,8 @@ Everything here needs your accounts; the step-by-step guide is [DEPLOY.md](./DEP
 
 ## M5 — Budgets, recurring, rules, goals
 
-- [ ] Zero-based and limit modes, rollover, assign/move money
-- [ ] Recurring schedules + detection, rules engine with learned suggestions, goals
+- [x] Zero-based and limit modes, rollover, assign/move money
+- [x] Recurring schedules + detection, rules engine with learned suggestions, goals
 
 ## M6 — Multi-currency & FX
 

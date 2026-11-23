@@ -55,7 +55,7 @@ export default async function AccountsPage({
   if (accounts.length === 0 && !showArchived) {
     return (
       <>
-        <PageHeader title="Accounts" />
+        <PageHeader title="Accounts" back={{ href: "/more", label: "More" }} />
         <EmptyState
           icon={Landmark}
           title="Add your first account"
@@ -80,7 +80,7 @@ export default async function AccountsPage({
 
   return (
     <>
-      <PageHeader title="Accounts" action={addLink} />
+      <PageHeader title="Accounts" action={addLink} back={{ href: "/more", label: "More" }} />
       {countries.map((country) => {
         const inCountry = accounts.filter((a) => a.country === country);
         const currencies = [...new Set(inCountry.map((a) => a.currency))];

@@ -121,3 +121,28 @@ icons are only served to a browser holding the pre-auth or session cookie (the m
 `/api/jobs/run` (hourly from GitHub Actions) does the idempotent daily work and records a heartbeat in
 `job_run`. If no heartbeat exists in the last 20 hours, opening the app runs the same jobs after the
 response is sent (`after()`), so nothing depends on the scheduler being on time.
+
+## D18 — Budget rules
+
+- Budgets are kept in the base currency; each row remembers its currency and is converted if the base
+  changes. Spending in other currencies counts at the rate of the transaction date.
+- `available = carried in + assigned + activity`. Rollover is a per-category switch (the spec put it on
+  each month row; a category-level setting is simpler to understand) and carries both unused money and
+  overspending.
+- Zero-based "ready to assign" = opening balances of on-budget, non-debt accounts + all income so far −
+  everything assigned so far. Spending never changes it; only assigning does.
+- "Left to spend" (limits mode and the Today hero) = this month's budget including rollover − everything
+  spent this month, budgeted or not.
+- Tracking-only accounts, transfers and transfer-like categories (recoverable TCS) are outside the budget.
+
+## D19 — Recurring items post as pending transactions
+
+When an item falls due, the daily job creates a _pending_ transaction on the due date and advances the
+schedule in the same database transaction (so it can never post twice). Missed periods are caught up.
+Supported schedule: `FREQ` daily/weekly/monthly/yearly, `INTERVAL`, `BYMONTHDAY` (−1 = last day),
+`BYMONTH` (for semester bills) and `UNTIL`.
+
+## D20 — Category precedence for new transactions
+
+Chosen by hand → rules (lowest priority number first) → the payee's last-used category → uncategorised.
+A payee re-categorised by hand twice produces a "create a rule?" suggestion.

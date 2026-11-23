@@ -2,6 +2,7 @@ import "server-only";
 import { and, desc, eq, gte } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { syncRates } from "./data/fx";
+import { postDueRecurring } from "./data/recurring";
 import { sendDueReminders } from "./data/reminders";
 import { seedDefaults } from "./data/seed";
 import { pruneUndoSnapshots } from "./data/transactions";
@@ -15,6 +16,7 @@ type Job = { name: string; run: () => Promise<unknown> };
 const JOBS: Job[] = [
   { name: "seed-defaults", run: seedDefaults },
   { name: "fx-rates", run: () => syncRates() },
+  { name: "recurring", run: () => postDueRecurring() },
   { name: "prune-undo", run: pruneUndoSnapshots },
   { name: "reminders", run: () => sendDueReminders() },
 ];

@@ -16,10 +16,16 @@
   currency, attention cards, streaks and "Nothing else today", installable PWA (manifest, icons,
   service worker), offline queue with an offline capture page, optional daily push reminder.
   Exchange-rate backend (Frankfurter, cached daily, lazy fallback job) landed early because Today needs it.
+- **M5 — Budgets, recurring, rules, goals.** Zero-based ("ready to assign") and limits modes with
+  per-category rollover, assign / move money / copy last month (all undoable), recurring items with an
+  RRULE subset that post as pending when due, detection of recurring payments from history, a rules
+  engine with learned suggestions, goals with monthly amount needed. Today now shows left-to-spend,
+  bills due soon and tight budget categories.
 
 ## Next
 
-- **M5 — Budgets, recurring, rules, goals.**
+- **M6 — Multi-currency & FX** (the rate backend already exists; remaining: base-currency switch,
+  rate settings, net worth in USD/INR/native).
 
 ## Blockers
 

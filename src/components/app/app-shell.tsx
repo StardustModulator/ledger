@@ -1,14 +1,18 @@
 "use client";
 
 import {
+  CalendarClock,
   Eye,
   EyeOff,
   Home,
   Landmark,
   Lock,
+  Menu,
+  PiggyBank,
   Plus,
   Receipt,
   Settings,
+  Target,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -22,11 +26,28 @@ import { lockNow } from "./auto-lock";
 
 type NavItem = { href: string; label: string; icon: LucideIcon };
 
-export const NAV: NavItem[] = [
+/** Desktop sidebar: everything. */
+const NAV: NavItem[] = [
   { href: "/", label: "Today", icon: Home },
   { href: "/transactions", label: "Transactions", icon: Receipt },
+  { href: "/budget", label: "Budget", icon: PiggyBank },
   { href: "/accounts", label: "Accounts", icon: Landmark },
+  { href: "/recurring", label: "Recurring", icon: CalendarClock },
+  { href: "/goals", label: "Goals", icon: Target },
   { href: "/settings", label: "Settings", icon: Settings },
+];
+
+/** Phone tab bar: two tabs either side of the + button; the rest lives under "More". */
+const TABS: (NavItem & { also?: string[] })[] = [
+  { href: "/", label: "Today", icon: Home },
+  { href: "/transactions", label: "Transactions", icon: Receipt },
+  { href: "/budget", label: "Budget", icon: PiggyBank },
+  {
+    href: "/more",
+    label: "More",
+    icon: Menu,
+    also: ["/accounts", "/recurring", "/goals", "/settings"],
+  },
 ];
 
 function isActive(pathname: string, href: string) {
@@ -76,9 +97,8 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const openAdd = useAddTransaction();
-  const half = Math.ceil(NAV.length / 2);
-  const tab = ({ href, label, icon: Icon }: NavItem) => {
-    const active = isActive(pathname, href);
+  const tab = ({ href, label, icon: Icon, also }: (typeof TABS)[number]) => {
+    const active = [href, ...(also ?? [])].some((h) => isActive(pathname, h));
     return (
       <Link
         key={href}
@@ -155,7 +175,7 @@ export function AppShell({
         aria-label="Main"
         className="border-border bg-surface/95 fixed inset-x-0 bottom-0 z-30 flex border-t pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
-        {NAV.slice(0, half).map(tab)}
+        {TABS.slice(0, 2).map(tab)}
         <div className="flex w-16 shrink-0 items-start justify-center">
           <button
             type="button"
@@ -166,7 +186,7 @@ export function AppShell({
             <Plus className="size-6" />
           </button>
         </div>
-        {NAV.slice(half).map(tab)}
+        {TABS.slice(2).map(tab)}
       </nav>
     </div>
   );

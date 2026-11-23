@@ -23,6 +23,7 @@ import { decryptNullable, encryptNullable } from "../crypto";
 import { listAccounts, type AccountView } from "./accounts";
 import { listCategories } from "./categories";
 import { touchPayee } from "./payees";
+import { runRules } from "./rules";
 
 const t = schema.transaction;
 const sp = schema.transactionSplit;
@@ -114,6 +115,16 @@ async function accountOrThrow(tx: DbOrTx, id: string) {
   return row;
 }
 
+/** Counts hand re-categorisations per payee; two or more make the app suggest a rule. */
+async function noteRecategorized(tx: DbOrTx, payeeIds: string[]) {
+  for (const payeeId of new Set(payeeIds)) {
+    await tx
+      .update(schema.payee)
+      .set({ recategorizedCount: sql`${schema.payee.recategorizedCount} + 1` })
+      .where(eq(schema.payee.id, payeeId));
+  }
+}
+
 /** Remember the latest category chosen for a payee, so the next entry is pre-filled. */
 async function learnPayeeCategory(tx: DbOrTx, payeeId: string | null, splits: SplitInput[]) {
   if (!payeeId || splits.length !== 1 || !splits[0].categoryId) return;
@@ -126,11 +137,25 @@ async function learnPayeeCategory(tx: DbOrTx, payeeId: string | null, splits: Sp
 export async function createTransaction(input: TxInput, outer?: DbOrTx): Promise<string> {
   assertDate(input.date);
   const run = async (tx: DbOrTx) => {
-    await accountOrThrow(tx, input.accountId);
-    const payee = input.payee?.trim() ? await touchPayee(tx, input.payee) : null;
+    const account = await accountOrThrow(tx, input.accountId);
+    // Nothing chosen by hand → rules decide first, then the payee's usual category.
+    const auto =
+      input.categoryId === undefined && !input.splits
+        ? await runRules(tx, {
+            payee: input.payee?.trim() ?? "",
+            notes: input.notes?.trim() ?? "",
+            account: decryptNullable(account.nameEnc) ?? "",
+            amount: input.amount < 0n ? -input.amount : input.amount,
+          })
+        : null;
+    const payeeName = auto?.payee ?? input.payee;
+    const payee = payeeName?.trim() ? await touchPayee(tx, payeeName) : null;
     const fallback =
-      input.categoryId !== undefined ? input.categoryId : (payee?.defaultCategoryId ?? null);
+      input.categoryId !== undefined
+        ? input.categoryId
+        : (auto?.categoryId ?? payee?.defaultCategoryId ?? null);
     const splits = normalizeSplits(input.amount, input.splits, fallback);
+    const tags = auto?.tag ? [...(input.tags ?? []), auto.tag] : input.tags;
     const [row] = await tx
       .insert(t)
       .values({
@@ -149,7 +174,7 @@ export async function createTransaction(input: TxInput, outer?: DbOrTx): Promise
       })
       .returning({ id: t.id });
     await tx.insert(sp).values(splits.map((s) => ({ ...s, transactionId: row.id })));
-    await setTags(tx, row.id, input.tags);
+    await setTags(tx, row.id, tags);
     if (input.categoryId !== undefined || input.splits) {
       await learnPayeeCategory(tx, payee?.id ?? null, splits);
     }
@@ -175,7 +200,13 @@ type RowSnapshot = {
 type Snapshot =
   | { kind: "created"; ids: string[] }
   | { kind: "deleted"; ids: string[] }
-  | { kind: "updated"; rows: RowSnapshot[] };
+  | { kind: "updated"; rows: RowSnapshot[] }
+  /** Budget assignments before a change (`assigned: null` = there was no row). */
+  | {
+      kind: "budget";
+      month: string;
+      rows: { categoryId: string; assigned: string | null; currency: string }[];
+    };
 
 const MONEY_COLUMNS = ["amount", "origAmount"] as const;
 const TIME_COLUMNS = ["createdAt", "updatedAt", "deletedAt"] as const;
@@ -205,7 +236,9 @@ async function captureRows(tx: DbOrTx, ids: string[]): Promise<RowSnapshot[]> {
   }));
 }
 
-async function saveSnapshot(tx: DbOrTx, snapshot: Snapshot): Promise<string> {
+export type { Snapshot };
+
+export async function saveSnapshot(tx: DbOrTx, snapshot: Snapshot): Promise<string> {
   const [row] = await tx
     .insert(schema.undoSnapshot)
     .values({ kind: snapshot.kind, payload: snapshot })
@@ -233,6 +266,21 @@ export async function undo(snapshotId: string): Promise<void> {
       await tx.update(t).set({ deletedAt: new Date() }).where(inArray(t.id, snapshot.ids));
     } else if (snapshot.kind === "deleted") {
       await tx.update(t).set({ deletedAt: null }).where(inArray(t.id, snapshot.ids));
+    } else if (snapshot.kind === "budget") {
+      const b = schema.budgetMonth;
+      for (const row of snapshot.rows) {
+        await tx
+          .delete(b)
+          .where(and(eq(b.month, snapshot.month), eq(b.categoryId, row.categoryId)));
+        if (row.assigned !== null) {
+          await tx.insert(b).values({
+            month: snapshot.month,
+            categoryId: row.categoryId,
+            assigned: BigInt(row.assigned),
+            currency: row.currency,
+          });
+        }
+      }
     } else {
       for (const row of snapshot.rows) {
         const values: Record<string, unknown> = { ...row.tx };
@@ -262,7 +310,11 @@ export async function undo(snapshotId: string): Promise<void> {
         }
       }
     }
-    await audit("transaction.undo", { meta: { kind: snapshot.kind } }, tx);
+    await audit(
+      snapshot.kind === "budget" ? "budget.undo" : "transaction.undo",
+      { meta: { kind: snapshot.kind } },
+      tx,
+    );
   });
 }
 
@@ -316,10 +368,23 @@ export async function updateTransaction(id: string, input: TxInput): Promise<str
         updatedAt: new Date(),
       })
       .where(eq(t.id, id));
+    const before = await tx
+      .select({ categoryId: sp.categoryId })
+      .from(sp)
+      .where(eq(sp.transactionId, id));
     await tx.delete(sp).where(eq(sp.transactionId, id));
     await tx.insert(sp).values(splits.map((s) => ({ ...s, transactionId: id })));
     await setTags(tx, id, input.tags);
     await learnPayeeCategory(tx, payee?.id ?? null, splits);
+    if (
+      payee &&
+      before.length === 1 &&
+      splits.length === 1 &&
+      splits[0].categoryId &&
+      before[0].categoryId !== splits[0].categoryId
+    ) {
+      await noteRecategorized(tx, [payee.id]);
+    }
     await audit(
       "transaction.updated",
       { entity: "transaction", entityId: id, meta: { fields: [...changed, "details"].join(",") } },
@@ -387,6 +452,22 @@ export async function bulkCategorize(ids: string[], categoryId: string | null) {
       kind: "updated",
       rows: await captureRows(tx, targetIds),
     });
+    if (categoryId) {
+      const changed = await tx
+        .select({ id: sp.transactionId })
+        .from(sp)
+        .where(
+          and(
+            inArray(sp.transactionId, targetIds),
+            sql`${sp.categoryId} is distinct from ${categoryId}`,
+          ),
+        );
+      const changedIds = new Set(changed.map((c) => c.id));
+      await noteRecategorized(
+        tx,
+        targets.filter((r) => changedIds.has(r.id) && r.payeeId).map((r) => r.payeeId!),
+      );
+    }
     await tx.update(sp).set({ categoryId }).where(inArray(sp.transactionId, targetIds));
     await tx.update(t).set({ updatedAt: new Date() }).where(inArray(t.id, targetIds));
     for (const row of targets) {

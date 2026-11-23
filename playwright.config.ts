@@ -7,7 +7,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 1 : 0,
+  retries: 0, // tests share one database and build on each other, so a retry would only add noise
   reporter: process.env.CI ? "github" : "list",
   use: {
     baseURL: `http://localhost:${E2E_PORT}`,

@@ -198,6 +198,8 @@ export const category = pgTable(
     color: text("color"),
     sortOrder: integer("sort_order").notNull().default(0),
     isArchived: boolean("is_archived").notNull().default(false),
+    /** Unused or overspent budget carries into the next month. */
+    rollover: boolean("rollover").notNull().default(true),
     /** Counted as neither spending nor income (e.g. recoverable TCS). */
     isTransferLike: boolean("is_transfer_like").notNull().default(false),
     /** For tax reports: `us_wages`, `in_interest`, `family_support`, `scholarship`, … */
@@ -216,6 +218,8 @@ export const payee = pgTable(
     }),
     lastUsedAt: ts("last_used_at"),
     useCount: integer("use_count").notNull().default(0),
+    /** How often a transaction of this payee was re-categorised by hand (drives rule suggestions). */
+    recategorizedCount: integer("recategorized_count").notNull().default(0),
   },
   (t) => [uniqueIndex("payee_name_lower_idx").on(sql`lower(${t.name})`)],
 );
@@ -376,4 +380,77 @@ export const pushSubscription = pgTable("push_subscription", {
   deviceName: text("device_name").notNull().default(""),
   createdAt: ts("created_at").notNull().defaultNow(),
   lastSentOn: day("last_sent_on"),
+});
+
+// ── Budgets, recurring, rules, goals ────────────────────────────────────────
+
+export const budgetMonth = pgTable(
+  "budget_month",
+  {
+    id: id(),
+    /** First day of the month. */
+    month: day("month").notNull(),
+    categoryId: text("category_id")
+      .notNull()
+      .references(() => category.id, { onDelete: "restrict" }),
+    /** Amount assigned (zero-based) or the spending limit, in `currency`. */
+    assigned: money("assigned").notNull(),
+    currency: char("currency", { length: 3 }).notNull(),
+  },
+  (t) => [uniqueIndex("budget_month_unique_idx").on(t.month, t.categoryId)],
+);
+
+export const recurring = pgTable("recurring", {
+  id: id(),
+  name: text("name").notNull(),
+  accountId: text("account_id")
+    .notNull()
+    .references(() => account.id, { onDelete: "restrict" }),
+  payeeId: text("payee_id").references(() => payee.id, { onDelete: "set null" }),
+  categoryId: text("category_id").references(() => category.id, { onDelete: "set null" }),
+  /** Signed, in the account currency: negative = bill, positive = income. */
+  amount: money("amount").notNull(),
+  isEstimate: boolean("is_estimate").notNull().default(false),
+  /** RFC 5545 subset, e.g. `FREQ=MONTHLY;BYMONTHDAY=1`. */
+  scheduleRrule: text("schedule_rrule").notNull(),
+  nextDate: day("next_date").notNull(),
+  remindDaysBefore: integer("remind_days_before").notNull().default(3),
+  active: boolean("active").notNull().default(true),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export type RuleCondition = {
+  field: "payee" | "notes" | "amount" | "account";
+  op: "contains" | "equals" | "starts_with" | "gt" | "lt";
+  value: string;
+};
+export type RuleActions = { categoryId?: string; payee?: string; tag?: string };
+
+export const rule = pgTable("rule", {
+  id: id(),
+  /** Lower runs first. */
+  priority: integer("priority").notNull().default(100),
+  match: jsonb("match").$type<RuleCondition[]>().notNull(),
+  actions: jsonb("actions").$type<RuleActions>().notNull(),
+  enabled: boolean("enabled").notNull().default(true),
+  hitCount: integer("hit_count").notNull().default(0),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const goal = pgTable("goal", {
+  id: id(),
+  name: text("name").notNull(),
+  targetAmount: money("target_amount").notNull(),
+  currency: char("currency", { length: 3 }).notNull(),
+  targetDate: day("target_date"),
+  /** Progress follows this account's balance… */
+  linkedAccountId: text("linked_account_id").references(() => account.id, { onDelete: "set null" }),
+  /** …or this category's available budget… */
+  categoryId: text("category_id").references(() => category.id, { onDelete: "set null" }),
+  /** …or is tracked by hand. */
+  savedAmount: money("saved_amount")
+    .notNull()
+    .default(sql`0`),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  achievedAt: ts("achieved_at"),
 });

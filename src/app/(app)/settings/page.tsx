@@ -1,4 +1,4 @@
-import { BellRing, ChevronRight, Shapes, ShieldCheck, type LucideIcon } from "lucide-react";
+import { BellRing, ChevronRight, Shapes, ShieldCheck, Wand2, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { PageHeader } from "@/components/app/page-header";
 import { Card } from "@/components/ui/card";
@@ -10,6 +10,12 @@ const SECTIONS: { href: string; label: string; description: string; icon: Lucide
     label: "Categories",
     description: "Groups and categories for spending and income",
     icon: Shapes,
+  },
+  {
+    href: "/settings/rules",
+    label: "Rules",
+    description: "Categorise automatically by payee, note or amount",
+    icon: Wand2,
   },
   {
     href: "/settings/reminders",
@@ -29,7 +35,7 @@ export default async function SettingsPage() {
   await requireSession();
   return (
     <>
-      <PageHeader title="Settings" />
+      <PageHeader title="Settings" back={{ href: "/more", label: "More" }} />
       <Card className="divide-border divide-y">
         {SECTIONS.map(({ href, label, description, icon: Icon }) => (
           <Link
