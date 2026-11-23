@@ -70,8 +70,10 @@ Checked for `docs/DEPLOY.md`; sources are listed at the end of that file.
   the previous one before each migration). Projects are created directly on neon.com rather than via
   the Vercel Marketplace, whose defaults also expose the database to Preview.
 - **Namecheap:** free email forwarding stops working with custom nameservers.
-- **Open question:** how to issue a token for a Blob store that is not connected to a project
-  (needed for `ledger-backups`); to be settled when the backup workflow is built.
+- **Backup store token (settled):** Vercel documents no way to mint a token for an unconnected Blob
+  store. `ledger-backups` is therefore connected to the project's _Development_ environment only, with
+  the prefix `BACKUPS`, and the resulting read-write token is copied into the GitHub secret
+  `BACKUP_BLOB_TOKEN` — it never reaches the deployed app (DEPLOY.md §15.3).
 
 ## D10 — Every transaction is made of splits
 
@@ -152,3 +154,35 @@ A payee re-categorised by hand twice produces a "create a rule?" suggestion.
 The spec lists a `net_worth_snapshot` table. Net worth on any past date is instead computed from the
 transactions and that day's rate, so back-dated entries and corrections are always reflected. No
 snapshot table exists.
+
+## D22 — Statement import runs in the browser; only confirmed rows reach the server
+
+CSV, OFX and PDF files are parsed on the device (PDF with `pdfjs-dist`, experimental). The server only
+receives the rows, checks them against the account and stores the ones you tick. Each imported line gets
+a stable `import_hash`, so importing the same statement twice is recognised line by line, while two
+genuinely identical purchases on one day are both kept. No bank credentials are ever involved.
+
+## D23 — Receipts: 4 MB limit instead of 10 MB
+
+Vercel Functions accept request bodies up to 4.5 MB, so uploads are capped at 4 MB (the spec said
+10 MB). Photos are downsized in the browser first, so this only matters for large PDFs. On the server
+the type is detected from the file's bytes, images are re-encoded (dropping EXIF/GPS), a thumbnail is
+made, and both are AES-256-GCM encrypted before going to private storage under random names. Files are
+served only through an authenticated route with a sandboxed CSP.
+
+## D24 — Exports are plain; the encrypted backup uses age
+
+CSV and JSON exports contain readable (decrypted) data because they are your copy; they require a
+re-auth within 5 minutes and are audit-logged. "Download backup" encrypts the same JSON with the age
+public key (`AGE_PUBLIC_KEY`), so it can only be opened with the private key that never leaves your
+laptop. Sign-in secrets and sessions are never exported.
+
+## D25 — Backups: custom-format dump, age-encrypted in CI, restored only on the laptop
+
+The nightly workflow runs `pg_dump --format=custom` with a read-only role, pipes it straight into `age`
+with the public key, uploads to the private `ledger-backups` store (30 daily + 12 monthly kept) and
+reports the result to the app. The private key never leaves the laptop: `pnpm backup:restore-drill`
+decrypts and restores into `ledger-dev` and checks row counts, that splits add up, and that every
+transfer has two sides. The drill was exercised locally against Postgres 17 in Docker, including
+deliberately corrupted dumps. The workflows themselves and the real Blob calls can only be verified
+after deployment (M2).

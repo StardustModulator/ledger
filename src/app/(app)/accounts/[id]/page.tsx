@@ -99,6 +99,12 @@ export default async function AccountPage({
           <div className="mt-4 flex flex-wrap gap-2">
             <AddButton accountId={id} label="Add transaction" />
             <Reconcile accountId={id} currency={account.currency} today={todayIn(user.timezone)} />
+            <Link
+              href={`/import?account=${id}`}
+              className={buttonVariants({ variant: "secondary" })}
+            >
+              Import statement
+            </Link>
           </div>
         )}
       </Card>

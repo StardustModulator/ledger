@@ -6,9 +6,10 @@ import { todayIn } from "@/lib/dates";
 import { storedRate } from "@/lib/fx-entry";
 import { parseAmount } from "@/lib/money";
 import { guard, UserError } from "@/server/action";
-import { requireSessionForAction } from "@/server/auth/session";
+import { requireFreshAuth, requireSessionForAction } from "@/server/auth/session";
 import { getAccount } from "@/server/data/accounts";
 import { completeCheckin } from "@/server/data/checkin";
+import { deleteReceipt } from "@/server/data/receipts";
 import { reconcile } from "@/server/data/reconcile";
 import {
   bulkCategorize,
@@ -233,5 +234,20 @@ export async function reconcileAction(
       cleared: result.cleared.toString(),
       updated: result.matched ? result.updated : 0,
     };
+  });
+}
+
+export async function deleteReceiptAction(id: string) {
+  return guard(async () => {
+    await requireSessionForAction();
+    await deleteReceipt(z.string().min(1).parse(id));
+    refresh();
+  });
+}
+
+/** Lets the client check (and prompt for) a fresh identity check before starting a download. */
+export async function exportGateAction() {
+  return guard(async () => {
+    await requireFreshAuth();
   });
 }

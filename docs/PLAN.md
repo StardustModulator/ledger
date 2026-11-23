@@ -59,8 +59,8 @@ Everything here needs your accounts; the step-by-step guide is [DEPLOY.md](./DEP
 
 ## M7 — Import / export / receipts / backups UI
 
-- [ ] CSV wizard with bank profiles, duplicate detection, undo import; OFX; PDF (experimental)
-- [ ] JSON/CSV export (re-auth), encrypted receipts, backup status + download
+- [x] CSV wizard with bank profiles, duplicate detection, undo import; OFX; PDF (experimental)
+- [x] JSON/CSV export (re-auth), encrypted receipts, backup status + download
 
 ## M8 — Reports, net worth, runway
 

@@ -1,0 +1,55 @@
+name: Scheduled jobs
+
+# Calls the app's job endpoint once an hour (see docs/DECISIONS.md D17). The endpoint is
+# idempotent, and the app has a lazy fallback, so a late or skipped run is harmless.
+on:
+  schedule:
+    # Minute 17, not 0: GitHub delays or drops schedules at the top of the hour under load.
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scheduled-jobs
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call the job endpoint
+        env:
+          # The app's address is itself a secret. It is only ever read from the environment,
+          # and curl's output and error messages are discarded so it cannot reach the log.
+          APP_URL: ${{ secrets.APP_URL }}
+          VERCEL_BYPASS: ${{ secrets.VERCEL_BYPASS }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -u
+          if [ -z "$APP_URL" ] || [ -z "$VERCEL_BYPASS" ] || [ -z "$CRON_SECRET" ]; then
+            echo "::notice::Skipped: the secrets APP_URL, VERCEL_BYPASS and CRON_SECRET are not all set yet (docs/DEPLOY.md section 15)."
+            exit 0
+          fi
+          # Extra safety: also hide the bare host name, in case anything ever prints it.
+          host="${APP_URL#*://}"; host="${host%%/*}"
+          echo "::add-mask::$host"
+
+          # No --fail-with-body / -S here on purpose: the response body is thrown away and
+          # curl's own error text (which names the host) goes to /dev/null. Only the numeric
+          # status code is kept.
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            --max-time 90 --retry 2 --retry-delay 10 \
+            -X POST "${APP_URL%/}/api/jobs/run" \
+            -H "x-vercel-protection-bypass: $VERCEL_BYPASS" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            2>/dev/null) || true
+          code="${code: -3}"
+          if [ "$code" = "200" ]; then
+            echo "Jobs ran (HTTP 200)."
+          else
+            echo "::error::The job endpoint answered HTTP ${code:-000} instead of 200 (000 = could not connect). 401/403 usually means VERCEL_BYPASS is wrong, 404 means CRON_SECRET or APP_URL is wrong."
+            exit 1
+          fi

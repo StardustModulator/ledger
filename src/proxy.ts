@@ -2,7 +2,14 @@ import { NextResponse, type NextRequest } from "next/server";
 import { cookieNames, cookieOptions, PREAUTH_TTL_MS, SIGN_PURPOSE } from "@/server/auth/cookies";
 import { safeEqual, signExpiring, unsign, unsignExpiring } from "@/server/crypto";
 import { BASE_SECURITY_HEADERS, notFoundResponse } from "@/server/not-found-response";
-import { buildCsp, decide, STATIC_PAGE_CSP, UNLOCK_INTERNAL_PATH } from "@/server/proxy-logic";
+import {
+  buildCsp,
+  decide,
+  FILE_CSP,
+  isFilePath,
+  STATIC_PAGE_CSP,
+  UNLOCK_INTERNAL_PATH,
+} from "@/server/proxy-logic";
 
 /**
  * Layer 4 ("stealth"): runs before every request. Unknown host, no session, wrong origin →
@@ -41,7 +48,9 @@ export function proxy(request: NextRequest) {
   const csp =
     request.nextUrl.pathname === "/offline.html"
       ? STATIC_PAGE_CSP
-      : buildCsp(nonce, { dev: process.env.NODE_ENV === "development", secure });
+      : isFilePath(request.nextUrl.pathname)
+        ? FILE_CSP
+        : buildCsp(nonce, { dev: process.env.NODE_ENV === "development", secure });
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", csp);

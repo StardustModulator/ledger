@@ -1,0 +1,181 @@
+name: Nightly backup
+
+# pg_dump (read-only role) → age (public key) → private Vercel Blob store `ledger-backups`.
+# Only the age PUBLIC key is used here. The private key never leaves the owner's laptop, so
+# nothing in GitHub can decrypt a backup. See docs/RUNBOOK.md.
+on:
+  schedule:
+    # About 03:00 America/New_York. GitHub cron is always UTC and ignores daylight saving:
+    # 08:15 UTC is 03:15 in winter (EST) and 04:15 in summer (EDT). Either is fine.
+    - cron: "15 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-backup
+  cancel-in-progress: false
+
+env:
+  # Must be the same as, or newer than, the Postgres major version of the Neon project
+  # (Neon Console → project → Settings). pg_dump refuses to dump a newer server.
+  PG_MAJOR: "17"
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check configuration
+        id: cfg
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          VERCEL_BYPASS: ${{ secrets.VERCEL_BYPASS }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_BLOB_TOKEN: ${{ secrets.BACKUP_BLOB_TOKEN }}
+          AGE_PUBLIC_KEY: ${{ vars.AGE_PUBLIC_KEY }}
+        run: |
+          set -u
+          missing=""
+          for name in APP_URL VERCEL_BYPASS CRON_SECRET BACKUP_DATABASE_URL BACKUP_BLOB_TOKEN AGE_PUBLIC_KEY; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice::Skipped: not configured yet (missing:$missing). See docs/DEPLOY.md section 15."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          case "$AGE_PUBLIC_KEY" in
+            age1*) ;;
+            *)
+              echo "::error::The repository variable AGE_PUBLIC_KEY must be an age PUBLIC key (it starts with age1). Never put the private key (AGE-SECRET-KEY-…) anywhere in GitHub."
+              exit 1
+              ;;
+          esac
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.ready == 'true'
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        if: steps.cfg.outputs.ready == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.cfg.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # Exactly the versions in pnpm-lock.yaml, without running any package install scripts.
+      # No secret is visible to this step.
+      - name: Install dependencies
+        if: steps.cfg.outputs.ready == 'true'
+        run: pnpm install --frozen-lockfile --prod --ignore-scripts
+
+      - name: Install pg_dump ${{ env.PG_MAJOR }} and age
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          # Official PostgreSQL apt repository (PGDG), so the client matches PG_MAJOR exactly.
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          codename="$(. /etc/os-release && echo "$VERSION_CODENAME")"
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${codename}-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends "postgresql-client-${PG_MAJOR}" age
+          "/usr/lib/postgresql/${PG_MAJOR}/bin/pg_dump" --version
+          age --version
+
+      - name: Dump and encrypt
+        id: dump
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          AGE_PUBLIC_KEY: ${{ vars.AGE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          # Hide the database host name too, should pg_dump mention it in an error message.
+          dbhost="${BACKUP_DATABASE_URL#*@}"; dbhost="${dbhost%%[:/?]*}"
+          echo "::add-mask::$dbhost"
+
+          name="ledger-$(date -u +%Y-%m-%dT%H%MZ).dump.age"
+          file="$RUNNER_TEMP/$name"
+          # Custom format is already compressed, so there is no gzip step. The dump goes
+          # straight from pg_dump into age: unencrypted data never touches the disk.
+          "/usr/lib/postgresql/${PG_MAJOR}/bin/pg_dump" \
+            --format=custom --no-owner --no-privileges \
+            --dbname="$BACKUP_DATABASE_URL" \
+            | age -r "$AGE_PUBLIC_KEY" -o "$file"
+
+          bytes=$(stat -c %s "$file")
+          if [ "$(head -c 21 "$file")" != "age-encryption.org/v1" ] || [ "$bytes" -lt 1000 ]; then
+            echo "::error::The encrypted backup looks wrong (${bytes} bytes)."
+            exit 1
+          fi
+          echo "Created $name (${bytes} bytes, encrypted)."
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "bytes=$bytes" >> "$GITHUB_OUTPUT"
+
+      - name: Upload, keep 30 daily + 12 monthly
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          BACKUP_BLOB_TOKEN: ${{ secrets.BACKUP_BLOB_TOKEN }}
+          # Optional. When set, new receipt files are copied into the backup store as well.
+          RECEIPTS_BLOB_TOKEN: ${{ secrets.RECEIPTS_BLOB_TOKEN }}
+          BACKUP_FILE: ${{ steps.dump.outputs.file }}
+        run: node scripts/backup-upload.mjs "$BACKUP_FILE"
+
+      - name: Tell the app the backup succeeded
+        id: report
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          VERCEL_BYPASS: ${{ secrets.VERCEL_BYPASS }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          BACKUP_NAME: ${{ steps.dump.outputs.name }}
+          BACKUP_BYTES: ${{ steps.dump.outputs.bytes }}
+        run: |
+          set -u
+          host="${APP_URL#*://}"; host="${host%%/*}"
+          echo "::add-mask::$host"
+          # Output and curl's error text are discarded so the secret address cannot be logged.
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            --max-time 60 --retry 2 --retry-delay 10 \
+            -X POST "${APP_URL%/}/api/jobs/backup-report" \
+            -H "x-vercel-protection-bypass: $VERCEL_BYPASS" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            --data "{\"ok\":true,\"name\":\"$BACKUP_NAME\",\"bytes\":$BACKUP_BYTES}" \
+            2>/dev/null) || true
+          code="${code: -3}"
+          if [ "$code" != "200" ]; then
+            echo "::error::The backup is stored, but the app did not accept the status report (HTTP ${code:-000})."
+            exit 1
+          fi
+          echo "Reported to the app (HTTP 200)."
+
+      - name: Tell the app the backup failed
+        # Not when only the report above failed: the backup itself is fine in that case.
+        if: failure() && steps.cfg.outputs.ready == 'true' && steps.report.outcome != 'failure'
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          VERCEL_BYPASS: ${{ secrets.VERCEL_BYPASS }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          host="${APP_URL#*://}"; host="${host%%/*}"
+          echo "::add-mask::$host"
+          curl -s -o /dev/null --max-time 60 \
+            -X POST "${APP_URL%/}/api/jobs/backup-report" \
+            -H "x-vercel-protection-bypass: $VERCEL_BYPASS" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{"ok":false}' \
+            2>/dev/null || true
+          echo "Failure reported to the app (best effort)."

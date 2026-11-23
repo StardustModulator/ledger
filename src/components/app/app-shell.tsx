@@ -46,7 +46,7 @@ const TABS: (NavItem & { also?: string[] })[] = [
     href: "/more",
     label: "More",
     icon: Menu,
-    also: ["/accounts", "/recurring", "/goals", "/settings"],
+    also: ["/accounts", "/recurring", "/goals", "/import", "/settings"],
   },
 ];
 

@@ -454,3 +454,47 @@ export const goal = pgTable("goal", {
   createdAt: ts("created_at").notNull().defaultNow(),
   achievedAt: ts("achieved_at"),
 });
+
+// ── Imports and attachments ─────────────────────────────────────────────────
+
+export const importBatch = pgTable("import_batch", {
+  id: id(),
+  accountId: text("account_id")
+    .notNull()
+    .references(() => account.id, { onDelete: "restrict" }),
+  source: text("source", { enum: ["csv", "pdf", "ofx"] }).notNull(),
+  profileId: text("profile_id"),
+  fileSha256: text("file_sha256").notNull(),
+  rowCount: integer("row_count").notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  undoneAt: ts("undone_at"),
+});
+
+/** A saved column mapping for a bank whose layout isn't built in. */
+export const importProfile = pgTable("import_profile", {
+  id: id(),
+  bankName: text("bank_name").notNull(),
+  mapping: jsonb("mapping").notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+/** A receipt or document. The file itself is encrypted before it leaves the server. */
+export const attachment = pgTable(
+  "attachment",
+  {
+    id: id(),
+    transactionId: text("transaction_id").references(() => transaction.id, {
+      onDelete: "set null",
+    }),
+    documentKind: text("document_kind").notNull().default("receipt"),
+    /** Random path in the private store; never derived from the original file name. */
+    blobPathname: text("blob_pathname").notNull(),
+    thumbPathname: text("thumb_pathname"),
+    mime: text("mime").notNull(),
+    size: integer("size").notNull(),
+    sha256: text("sha256").notNull(),
+    encKeyVersion: integer("enc_key_version").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("attachment_transaction_idx").on(t.transactionId)],
+);

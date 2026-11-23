@@ -80,3 +80,7 @@ export async function lastJobRun() {
     .limit(1);
   return row ?? null;
 }
+
+/** True when `date` is more than `hours` hours in the past. */
+export const olderThan = (date: Date, hours: number) =>
+  Date.now() - date.getTime() > hours * 3_600_000;

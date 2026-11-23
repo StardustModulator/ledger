@@ -1,0 +1,8 @@
+Account Statement (sample data)
+Name,TEST USER
+,,,,,,
+  Date     ,Narration                                                                                 ,Value Dat,Debit Amount       ,Credit Amount      ,Chq/Ref Number   ,Closing Balance
+  03/01/27  ,UPI-SWIGGY-swiggy@icici-ICIC0000001-700312345678-dinner                                  ,03/01/27 ,      420.00       ,        0.00       ,0000700312345678 ,     84580.00
+  05/01/27  ,NEFT CR-SBIN0001234-RAMESH KARRI-TEST USER-SBINN27005123456                              ,05/01/27 ,        0.00       ,    50000.00       ,SBINN27005123456 ,    134580.00
+  13/01/27  ,"POS 416021XXXXXX1234 BIG BAZAAR, HYD"                                                    ,13/01/27 ,     1250.50       ,        0.00       ,0000000000001234 ,    133329.50
+  31/01/27  ,INTEREST PAID TILL 31-JAN-2027                                                           ,31/01/27 ,        0.00       ,      312.00       ,                 ,    133641.50

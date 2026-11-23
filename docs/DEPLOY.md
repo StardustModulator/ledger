@@ -868,11 +868,244 @@ in a restored backup cannot be read.
 
 ---
 
-## 15. Scheduled jobs and backups (added in a later milestone)
+## 15. Scheduled jobs and backups
 
-The GitHub Actions workflows `jobs.yml` (hourly scheduled jobs) and `backup.yml` (nightly encrypted
-backups), together with their GitHub secrets, the `ledger-backups` access token and the `age` key
-pair, are set up in a later step that will be added to this section.
+Two GitHub Actions workflows look after the app from outside:
+
+- **`jobs.yml`** calls the app once an hour so that exchange rates, recurring items and reminders
+  happen even when you do not open the app.
+- **`backup.yml`** makes an encrypted copy of the database every night and stores it in the
+  `ledger-backups` Blob store.
+
+Both skip quietly (green, with a "Skipped" notice) until the values below exist, so nothing turns
+red while you work through this section. How backups work and how to restore one is explained in
+`docs/RUNBOOK.md`.
+
+You need the GitHub command-line tool. `gh secret set NAME` asks you to paste the value and shows
+nothing, so secrets never land in your shell history:
+
+```bash
+brew install gh age
+gh auth login          # choose GitHub.com → HTTPS → Login with a web browser
+gh repo view --json nameWithOwner --jq .nameWithOwner
+```
+
+**You should see:** `StardustModulator/ledger` (run all `gh` commands from the project folder).
+
+### 15.1 Create the backup key pair (on your laptop only)
+
+Backups are locked with a **public** key, which may be known to anyone, and can only be opened with
+the matching **private** key, which must never leave your hands.
+
+1. Create the key pair:
+
+   ```bash
+   mkdir -p ~/.config/ledger && chmod 700 ~/.config/ledger
+   age-keygen -o ~/.config/ledger/age-key.txt
+   ```
+
+   **You should see:** one line, `Public key: age1…`. The file `~/.config/ledger/age-key.txt` now
+   holds the private key (a line starting with `AGE-SECRET-KEY-`).
+
+2. Store the **private** key in two more places, now:
+   - Password manager, entry "Ledger", field `age private key`: run
+     `pbcopy < ~/.config/ledger/age-key.txt` and paste (this copies the whole file, three lines).
+   - On paper: `lpr ~/.config/ledger/age-key.txt`, or write the `AGE-SECRET-KEY-…` line down by
+     hand. Keep it with your recovery codes.
+
+   The private key goes **nowhere else**: not into GitHub, not into Vercel, not into a chat or an
+   email. If it is lost, every existing backup is unreadable forever (RUNBOOK → "Lost the age
+   private key").
+
+3. Give GitHub the **public** key as a repository _variable_ (not a secret — it is not sensitive):
+
+   ```bash
+   gh variable set AGE_PUBLIC_KEY --body "$(age-keygen -y ~/.config/ledger/age-key.txt)"
+   gh variable list
+   ```
+
+   **You should see:** `AGE_PUBLIC_KEY` with a value starting `age1`.
+
+### 15.2 Check the Postgres version
+
+`pg_dump` must be at least as new as the database it copies.
+
+1. Neon Console → `ledger` project → **SQL Editor** → run `SHOW server_version;`.
+2. Look at the number before the dot (for example `17.5` → **17**).
+3. If it is not 17, open `.github/workflows/backup.yml`, change `PG_MAJOR: "17"` to your number,
+   commit and push. Use the same number wherever this guide or the runbook says `postgres:17`.
+4. Do the same check in the `ledger-dev` project. Its number must be the same or higher, otherwise
+   a backup cannot be restored into it.
+
+### 15.3 Get the access token for the `ledger-backups` store
+
+The backup job runs on GitHub, outside Vercel, so it cannot use the password-less login the app
+uses. It needs a **read-write token** for the store. Vercel's documented way to get one is to
+_connect_ the store to a project and ask for a token to be added to that connection; the token
+appears as an environment variable, which you then copy into GitHub.
+
+You will connect `ledger-backups` to the `ledger` project's **Development** environment only.
+Development variables are never given to the deployed app, so the running app never holds this
+token, and the prefix `BACKUPS` keeps the variable from clashing with the receipts store's
+`BLOB_STORE_ID`.
+
+1. In Terminal, update the Vercel CLI (the `storage` commands are recent), make a scratch folder
+   and link it to the project:
+
+   ```bash
+   npm i -g vercel@latest
+   mkdir ~/ledger-token-tmp && cd ~/ledger-token-tmp
+   vercel link --yes --project ledger
+   ```
+
+2. Preview the connection, then create it:
+
+   ```bash
+   vercel storage connect ledger-backups --environment development --auth token --add-rw-token --prefix BACKUPS --dry-run
+   vercel storage connect ledger-backups --environment development --auth token --add-rw-token --prefix BACKUPS --yes
+   ```
+
+   **You should see:** the preview listing one environment (`development`) and one variable to add
+   whose name ends in `READ_WRITE_TOKEN` (expected: `BACKUPS_READ_WRITE_TOKEN`).
+
+   _Dashboard alternative:_ **Storage** → `ledger-backups` → **Projects** tab → **Connect to
+   Project** → project `ledger` → untick **Production** and **Preview**, tick **Development** →
+   tick **Add a read-write token env var to this connection** → **Custom Environment Variable
+   Prefix**: `BACKUPS` → connect.
+
+3. Download the Development variables into a file and confirm the token is there:
+
+   ```bash
+   vercel env pull .env.token --environment=development
+   grep -c 'READ_WRITE_TOKEN=' .env.token
+   grep 'READ_WRITE_TOKEN=' .env.token | cut -d= -f2- | tr -d '"\n' | wc -c
+   ```
+
+   **You should see:** `1`, and then a number well above 40 (the length of the token; the token
+   itself is not shown). If the second number is tiny, the file holds a placeholder instead of the
+   real value: stop here and do not continue with an empty token.
+
+4. Save the token in your password manager as `BACKUP_BLOB_TOKEN` (you need it again for every
+   restore drill). This copies it to the clipboard without showing it:
+
+   ```bash
+   grep 'READ_WRITE_TOKEN=' .env.token | cut -d= -f2- | tr -d '"\n' | pbcopy
+   ```
+
+   Paste it into the password manager. It is one long random-looking string.
+
+5. Give it to GitHub straight from the file, then delete the scratch folder:
+
+   ```bash
+   grep 'READ_WRITE_TOKEN=' .env.token | cut -d= -f2- | tr -d '"\n' | gh secret set BACKUP_BLOB_TOKEN --repo StardustModulator/ledger
+   cd ~ && rm -rf ~/ledger-token-tmp
+   ```
+
+6. Check that Production is untouched: Vercel → `ledger` project → **Settings** → **Environment
+   Variables**. `BLOB_STORE_ID` (Production) is still there, and the new `BACKUPS_…` variable is
+   listed for **Development** only.
+
+Keep the connection in place. Treat the token like a password: anyone holding it can read, replace
+or delete the (encrypted) backup files — but cannot decrypt them.
+
+> Source for this procedure: <https://vercel.com/docs/vercel-blob/using-blob-sdk#read-write-tokens>
+> ("select **Add a read-write token env var to this connection** … The checkbox appears … in the
+> store's **Projects** tab when you select **Connect to Project**"), <https://vercel.com/docs/vercel-blob>
+> ("When to use a read-write token": code that runs outside Vercel, such as a CI job) and
+> <https://vercel.com/docs/cli/storage> (`connect --auth token --add-rw-token --prefix`). The docs
+> describe no way to create a token for a store without a project connection.
+
+### 15.4 Add the remaining GitHub secrets
+
+Run each command in the project folder, paste the value from your password manager when asked, and
+press Enter. Nothing is shown while you paste.
+
+```bash
+gh secret set APP_URL
+gh secret set VERCEL_BYPASS
+gh secret set CRON_SECRET
+gh secret set BACKUP_DATABASE_URL
+```
+
+| Secret                | Value to paste                                                                                |
+| --------------------- | --------------------------------------------------------------------------------------------- |
+| `APP_URL`             | `https://<secret-host>` — with `https://`, without a path and without a slash at the end      |
+| `VERCEL_BYPASS`       | the Protection Bypass for Automation secret from section 10                                   |
+| `CRON_SECRET`         | exactly the `CRON_SECRET` you put into Vercel in section 7                                    |
+| `BACKUP_DATABASE_URL` | the read-only `ledger_backup` connection string from section 5.3 (host **without** `-pooler`) |
+| `BACKUP_BLOB_TOKEN`   | already added in 15.3                                                                         |
+
+```bash
+gh secret list
+```
+
+**You should see:** five secrets — `APP_URL`, `BACKUP_BLOB_TOKEN`, `BACKUP_DATABASE_URL`,
+`CRON_SECRET`, `VERCEL_BYPASS`. GitHub never shows their values again, and it replaces them with
+`***` if they ever appear in a log. `APP_URL` is a secret because the address itself is one; the
+workflows additionally throw away everything `curl` prints.
+
+**Optional — also back up receipt files.** Receipts live in the `ledger-receipts` store and are
+already encrypted by the app. To copy new ones into `ledger-backups` every night, get a token for
+`ledger-receipts` the same way as in 15.3 (same commands, with `ledger-receipts` instead of
+`ledger-backups`, prefix `RECEIPTS`, and again **Development only** so Production keeps using its
+password-less login) and store it as the secret `RECEIPTS_BLOB_TOKEN`. Without this secret the
+backup simply skips receipts.
+
+### 15.5 Run each workflow once by hand
+
+1. Scheduled jobs:
+
+   ```bash
+   gh workflow run jobs.yml
+   sleep 5 && gh run watch
+   ```
+
+   **You should see:** a green tick and the log line `Jobs ran (HTTP 200).` In the app, **Settings**
+   shows a fresh "last run" time for the scheduled jobs.
+
+   If it fails, the log names the HTTP status: `401`/`403` → `VERCEL_BYPASS` is wrong (or section 10
+   step 5, the redeploy, was skipped); `404` → `CRON_SECRET` or `APP_URL` is wrong; `000` →
+   `APP_URL` is misspelt. Set the secret again with `gh secret set …` and re-run.
+
+2. Backup:
+
+   ```bash
+   gh workflow run backup.yml
+   sleep 5 && gh run watch
+   ```
+
+   **You should see:** a green tick, and in the log `Created ledger-….dump.age (… bytes, encrypted)`,
+   `Uploaded daily/ledger-….dump.age`, `Copied to monthly/…` (first run of a month) and `Reported to
+the app (HTTP 200).` In the app, **Settings → Data & backups** shows the new backup.
+
+   If the "Dump and encrypt" step fails with `permission denied for table …`, run the SQL from
+   section 5.3 again (without the `CREATE ROLE` line). If it complains about a `server version
+mismatch`, redo 15.2.
+
+From now on both run by themselves: jobs every hour, the backup every night at 08:15 UTC (about
+3 a.m. US Eastern). On github.com the same buttons are under **Actions** → workflow name → **Run
+workflow**. GitHub emails you if a run fails.
+
+> Hourly jobs use roughly 720 of the 2,000 free GitHub Actions minutes a private repository gets
+> each month. If CI ever pushes you over, change `17 * * * *` to `17 */2 * * *` in `jobs.yml`.
+
+### 15.6 Run the first restore drill
+
+A backup only counts once it has been restored. Do the drill now, and then once a month:
+`docs/RUNBOOK.md` → **Restore drill (monthly)**. In short:
+
+```bash
+read -s "RESTORE_DATABASE_URL?Paste the ledger-dev connection string (the one WITHOUT -pooler): " && export RESTORE_DATABASE_URL && echo
+read -s "BACKUP_BLOB_TOKEN?Paste BACKUP_BLOB_TOKEN: " && export BACKUP_BLOB_TOKEN && echo
+export PG_BIN_DOCKER_IMAGE=postgres:17     # needs Docker Desktop running; or: brew install libpq (see runbook)
+pnpm backup:restore-drill --yes
+```
+
+**You should see:** a summary of row counts and balance totals ending in `RESTORE DRILL PASSED`. If
+you have not created any account in the app yet, add `--allow-empty`.
+
+Finally, add to your password manager entry (section 14): the `age` private key and
+`BACKUP_BLOB_TOKEN`.
 
 ---
 

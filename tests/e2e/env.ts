@@ -20,4 +20,5 @@ export const E2E_ENV: Record<string, string> = {
   WEBAUTHN_ORIGIN: `http://localhost:${E2E_PORT}`,
   CRON_SECRET: E2E_CRON_SECRET,
   FX_SYNC: "off",
+  LOCAL_BLOB_DIR: ".data/e2e-blobs",
 };

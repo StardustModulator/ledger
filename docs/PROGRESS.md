@@ -24,12 +24,17 @@
 - **M6 — Multi-currency & FX.** Daily ECB rates with previous-business-day lookup, manual rates (per
   day and per transaction), base-currency switch that never rewrites stored data, net worth in
   USD / INR / native with a split by currency, profile and exchange-rate settings.
+- **M7 — Import / export / receipts / backups.** Statement import (CSV with nine built-in bank layouts
+  and saved custom ones, OFX/QFX, experimental PDF) with duplicate detection and whole-import undo;
+  CSV / JSON / age-encrypted exports behind re-auth; encrypted receipts with EXIF stripping; hourly job
+  and nightly backup workflows; restore drill tested locally; Data & backups page.
 
 ## Next
 
-- **M7 — Import / export / receipts / backups UI.**
+- **M8 — Reports, net worth, runway.**
 
 ## Blockers
 
 - **M2 (first deployment)** needs Shiva: Vercel login, Neon, Namecheap DNS. Guide: `docs/DEPLOY.md`.
 - Testing the installed PWA on a real iPhone (Face ID, push) can only happen after M2.
+- The GitHub workflows (`jobs.yml`, `backup.yml`) skip themselves until their secrets exist (DEPLOY §15).

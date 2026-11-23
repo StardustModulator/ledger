@@ -18,7 +18,7 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Pixel 7"] } }],
   webServer: {
     // Production build against a throwaway PGlite database.
-    command: `rm -rf .data/e2e .data/e2e-state.json && pnpm build && pnpm start --port ${E2E_PORT}`,
+    command: `rm -rf .data/e2e .data/e2e-blobs .data/e2e-state.json && pnpm build && pnpm start --port ${E2E_PORT}`,
     url: `http://localhost:${E2E_PORT}/robots.txt`,
     reuseExistingServer: false,
     timeout: 240_000,

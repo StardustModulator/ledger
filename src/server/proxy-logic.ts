@@ -45,6 +45,11 @@ export const PWA_FILES: ReadonlySet<string> = new Set([
 export const STATIC_PAGE_CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
+/** CSP for decrypted files (receipts, exports): nothing may run, even if a file were opened as a page. */
+export const FILE_CSP = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox";
+export const isFilePath = (path: string) =>
+  path.startsWith("/api/receipts/") || path.startsWith("/api/export/");
+
 /** Internal route the unlock path is rewritten to; never reachable directly. */
 export const UNLOCK_INTERNAL_PATH = "/unlock";
 

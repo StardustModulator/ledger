@@ -2,6 +2,7 @@ import {
   ArrowLeftRight,
   BellRing,
   ChevronRight,
+  DatabaseBackup,
   Shapes,
   ShieldCheck,
   UserRound,
@@ -43,6 +44,12 @@ const SECTIONS: { href: string; label: string; description: string; icon: Lucide
     label: "Daily reminder",
     description: "An optional nudge to close the day",
     icon: BellRing,
+  },
+  {
+    href: "/settings/data",
+    label: "Data & backups",
+    description: "Export CSV or JSON, backup status",
+    icon: DatabaseBackup,
   },
   {
     href: "/settings/security",

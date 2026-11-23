@@ -4,8 +4,10 @@ import { Money } from "@/components/money";
 import { Card } from "@/components/ui/card";
 import { formatDate } from "@/lib/dates";
 import { requireSession } from "@/server/auth/session";
+import { listReceipts } from "@/server/data/receipts";
 import { getTransaction, transactionHistory, transferRateLabel } from "@/server/data/transactions";
 import { DetailForm } from "./detail-form";
+import { Receipts } from "./receipts";
 
 const HISTORY_LABELS: Record<string, string> = {
   "transaction.created": "Created",
@@ -20,7 +22,10 @@ export default async function TransactionPage({ params }: { params: Promise<{ id
   const { id } = await params;
   const tx = await getTransaction(id);
   if (!tx) notFound();
-  const history = await transactionHistory(tx.id, tx.transferGroupId);
+  const [history, receipts] = await Promise.all([
+    transactionHistory(tx.id, tx.transferGroupId),
+    listReceipts(tx.id),
+  ]);
   const rate = transferRateLabel(tx);
   const fmt = new Intl.DateTimeFormat("en-US", {
     dateStyle: "medium",
@@ -67,6 +72,17 @@ export default async function TransactionPage({ params }: { params: Promise<{ id
           <DetailForm tx={tx} />
         </Card>
       </Section>
+
+      {!tx.isTransfer && (
+        <Section title="Receipts">
+          <Card className="p-5">
+            <Receipts
+              transactionId={tx.id}
+              items={receipts.map((r) => ({ id: r.id, mime: r.mime, hasThumb: r.hasThumb }))}
+            />
+          </Card>
+        </Section>
+      )}
 
       <Section title="History">
         <Card>

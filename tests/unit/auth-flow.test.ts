@@ -262,3 +262,47 @@ describe("sessions", () => {
     expect((await call("recovery", { code: body.codes[0] })).status).toBe(200);
   });
 });
+
+describe("exports need a fresh identity check", () => {
+  const get = async (kind: string) => {
+    const { GET } = await import("@/app/api/export/[kind]/route");
+    return GET(new Request(`https://ledger.test/api/export/${kind}`), {
+      params: Promise.resolve({ kind }),
+    });
+  };
+
+  test("signed out → 404; signed in and fresh → file; after five minutes → reauth required", async () => {
+    expect((await get("json")).status).toBe(404);
+    const { secret } = await completeSetup();
+
+    const fresh = await get("json");
+    expect(fresh.status).toBe(200);
+    expect(fresh.headers.get("content-disposition")).toMatch(
+      /^attachment; filename="ledger-\d{4}-\d{2}-\d{2}\.json"$/,
+    );
+    expect(fresh.headers.get("cache-control")).toContain("no-store");
+    expect(await fresh.json()).toMatchObject({ format: "ledger-export" });
+    expect((await get("transactions.csv")).headers.get("content-type")).toContain("text/csv");
+    expect((await get("sessions.csv")).status).toBe(404); // only whitelisted tables
+    expect((await get("backup")).status).toBe(409); // no age key configured in tests
+
+    advance(REAUTH_WINDOW_MS + 1000);
+    for (const kind of ["json", "transactions.csv", "backup"]) {
+      const stale = await get(kind);
+      expect(stale.status).toBe(403);
+      expect(await stale.json()).toEqual({ error: "reauth_required" });
+    }
+
+    await call("totp", { code: await codeNow(secret) });
+    expect((await get("json")).status).toBe(200);
+    const db = await getDb();
+    const exports = (await db.select().from(schema.auditLog)).filter((l) =>
+      l.action.startsWith("export."),
+    );
+    expect(exports.map((l) => l.action).sort()).toEqual([
+      "export.csv",
+      "export.json",
+      "export.json",
+    ]);
+  });
+});
